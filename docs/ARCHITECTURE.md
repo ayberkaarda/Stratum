@@ -701,3 +701,16 @@ ADR responsibilities are fixed: 0001 runtime; 0002 skip-list concurrency; 0003 q
 - Verification captures a synchronized live boundary; offline repair returns a report outside the flat database directory, merges salvaged checked units and explicitly limits its prefix guarantee.
 - Event capacity is 1,024 with a five-second shutdown drain; metric names, formulas, labels, inspection models, API signatures and CLI exit/JSON conventions are finalized here.
 - Runtime codec signatures, the .NET 11 SDK and ScottPlot/Avalonia compatibility remain foundation validation gates; no additional product decision is needed before documentation acceptance.
+
+## Appendix A. Interim behavior by delivery phase
+
+The engine is delivered in phases. Until the full LSM is assembled in Phase 4, the following interim rules apply; each is removed by the phase named.
+
+| Phase | Interim rule | Removed in |
+|---|---|---|
+| 2 | One MemTable per open database: no rotation, no immutable MemTables, no flush job. `MemTableBytes`, `MaxImmutableMemTables` and the L0 stall options are validated but have no effect. | 4 |
+| 2 | No manifest and no CURRENT. A directory is an existing database if it holds at least one recognized `NNNNNN.log`. A recognized `CURRENT`, `MANIFEST-*`, `.sst` or `.dbtmp` makes open fail with a corruption error naming that file; unrecognized files are ignored. Comparer and extractor identities are not persisted. | 4 |
+| 2 | Every `.log` segment is live and replayed in ascending order (rule D1 on the last segment, `ParanoidChecks` on earlier ones). A writable open flushes (and if needed truncates) the last segment, creates a fresh segment numbered one above the highest recognized file number, and syncs the directory before admitting writes. | 4 |
+| 2 | Recovery findings are exposed through an internal `RecoveryFindings` list instead of engine events. | 4 |
+| 2 | `FlushAsync` is a durability barrier only; snapshots, statistics, compaction, inspection, verify and repair are absent from `StratumDb`. | 3, 4, 5 |
+| 2 | `PutAsync` and `DeleteAsync` are one-operation batches and are subject to `MaxBatchBytes`. A group-composition failure that never reached the WAL fails its callers with `BackgroundFailure`. | permanent |
