@@ -311,6 +311,7 @@ internal sealed class VersionEdit
         ArgumentOutOfRangeException.ThrowIfNegative(recordOffset);
         var edit = new VersionEdit();
         var reader = new FieldReader(record, fileName, recordOffset);
+        var newFileNumbers = new HashSet<ulong>();
         while (!reader.AtEnd)
         {
             int fieldOffset = reader.Offset;
@@ -363,6 +364,11 @@ internal sealed class VersionEdit
 
                 case TagNewFile:
                     DecodeNewFile(ref reader, edit, fieldOffset);
+                    if (!newFileNumbers.Add(edit._newFiles[^1].File.Number))
+                    {
+                        throw reader.Corruption("repeated NewFile number", fieldOffset);
+                    }
+
                     break;
                 case TagPrefixExtractorName:
                     reader.RequireAbsent(edit._prefixExtractorName is null, "PrefixExtractorName", fieldOffset);
@@ -383,6 +389,7 @@ internal sealed class VersionEdit
                 $"Invalid version edit in {fileName}: incomplete snapshot edit ({defect}).", fileName, recordOffset);
         }
 
+        edit.SortDecodedNewFiles();
         return edit;
     }
 
@@ -420,16 +427,48 @@ internal sealed class VersionEdit
             throw reader.Corruption("NewFile smallest_sequence > largest_sequence", fieldOffset);
         }
 
-        foreach (NewFileEntry existing in edit._newFiles)
+        var file = new FileMetadata(number, (long)size, smallest, largest, smallestSequence, largestSequence);
+        edit._newFiles.Add(new NewFileEntry(level, file));
+    }
+
+    // Stable byte-wise radix ordering keeps decoding linear even for reverse-ordered snapshots.
+    private void SortDecodedNewFiles()
+    {
+        if (_newFiles.Count < 2)
         {
-            if (existing.File.Number == number)
-            {
-                throw reader.Corruption("repeated NewFile number", fieldOffset);
-            }
+            return;
         }
 
-        var file = new FileMetadata(number, (long)size, smallest, largest, smallestSequence, largestSequence);
-        edit._newFiles.Insert(~edit.FindNew(level, number), new NewFileEntry(level, file));
+        var buffer = new NewFileEntry[_newFiles.Count];
+        Span<int> counts = stackalloc int[256];
+        for (int pass = 0; pass < 9; pass++)
+        {
+            counts.Clear();
+            foreach (NewFileEntry entry in _newFiles)
+            {
+                int bucket = pass == 8 ? entry.Level : (byte)(entry.File.Number >> (pass * 8));
+                counts[bucket]++;
+            }
+
+            int offset = 0;
+            for (int bucket = 0; bucket < counts.Length; bucket++)
+            {
+                int count = counts[bucket];
+                counts[bucket] = offset;
+                offset += count;
+            }
+
+            foreach (NewFileEntry entry in _newFiles)
+            {
+                int bucket = pass == 8 ? entry.Level : (byte)(entry.File.Number >> (pass * 8));
+                buffer[counts[bucket]++] = entry;
+            }
+
+            for (int index = 0; index < buffer.Length; index++)
+            {
+                _newFiles[index] = buffer[index];
+            }
+        }
     }
 
     private static void ValidateLevel(int level)

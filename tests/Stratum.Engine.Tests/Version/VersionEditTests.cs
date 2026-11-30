@@ -1,3 +1,5 @@
+using System.Buffers;
+using System.Diagnostics;
 using System.Text;
 using Stratum.Engine.Primitives;
 using Stratum.Engine.Primitives.Comparers;
@@ -16,6 +18,38 @@ public sealed class VersionEditTests
         + "0d 61 70 70 6c 65 01 01 00 00 00 00 00 00 "
         + "0f 61 70 72 69 63 6f 74 01 02 00 00 00 00 00 00 "
         + "01 02";
+
+    [Fact]
+    public void LargeReverseOrderedEditDecodesWithinTimeBudget()
+    {
+        const int Count = 80_000;
+        var writer = new ArrayBufferWriter<byte>();
+        byte[] key = Key("k", 1);
+        for (int number = Count; number >= 1; number--)
+        {
+            Varint.Write(writer, 7u);
+            Varint.Write(writer, (uint)(number % 7));
+            Varint.Write(writer, (ulong)number);
+            Varint.Write(writer, 0u);
+            Varint.WriteSlice(writer, key);
+            Varint.WriteSlice(writer, key);
+            Varint.Write(writer, 1u);
+            Varint.Write(writer, 1u);
+        }
+
+        var timer = Stopwatch.StartNew();
+        var edit = VersionEdit.Decode(writer.WrittenSpan, Manifest, 0);
+        timer.Stop();
+        Assert.True(timer.Elapsed < TimeSpan.FromSeconds(5), $"Decoding took {timer.Elapsed}.");
+        Assert.Equal(Count, edit.NewFiles.Count);
+        for (int index = 1; index < Count; index++)
+        {
+            NewFileEntry before = edit.NewFiles[index - 1];
+            NewFileEntry after = edit.NewFiles[index];
+            Assert.True(before.Level < after.Level
+                || (before.Level == after.Level && before.File.Number < after.File.Number));
+        }
+    }
 
     [Fact]
     public void FlushResultEncodesToTheFormatGoldenVector()
