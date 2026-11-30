@@ -9,6 +9,7 @@
   <ItemGroup>
     <InternalsVisibleTo Include="Stratum.Engine" />
     <InternalsVisibleTo Include="Stratum.Engine.Tests" />
+    <InternalsVisibleTo Include="Stratum.Engine.IntegrationTests" />
   </ItemGroup>
 
 </Project>

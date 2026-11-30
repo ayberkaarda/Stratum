@@ -4,6 +4,7 @@
     <Project Path="src/Stratum.Engine/Stratum.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Stratum.Engine.IntegrationTests/Stratum.Engine.IntegrationTests.csproj" />
     <Project Path="tests/Stratum.Engine.Tests/Stratum.Engine.Tests.csproj" />
   </Folder>
 </Solution>
