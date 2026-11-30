@@ -17,6 +17,22 @@
     <PackageVersion Include="SharpFuzz" Version="2.3.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Studio">
+    <!-- Avalonia 12.2.0 is the newest stable release; every Avalonia package moves in lockstep. -->
+    <PackageVersion Include="Avalonia" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Desktop" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Fonts.Inter" Version="12.2.0" />
+    <!-- Avalonia.Headless.XUnit 12.2.0 is compiled against xUnit v3 3.2.2 and fails discovery on 4.x with a
+         MissingMethodException, so the Studio tests drive Avalonia.Headless through their own fixture. -->
+    <PackageVersion Include="Avalonia.Headless" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Skia" Version="12.2.0" />
+    <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.0" />
+    <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
+    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
+    <!-- ScottPlot.Avalonia 5.1.59 declares Avalonia >= 12.0.0 and Avalonia.Skia >= 12.0.0 for net8.0 and net10.0. -->
+    <PackageVersion Include="ScottPlot.Avalonia" Version="5.1.59" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
