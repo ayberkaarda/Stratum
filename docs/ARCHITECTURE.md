@@ -645,7 +645,7 @@ The session service is scoped to one open database; shell preferences are applic
 
 ## 16. CLI architecture
 
-`stratum` uses System.CommandLine 2.x stable. Binding performs syntax/encoding validation, handlers call public engine or inspection services, and renderer services produce human output or one structured JSON result. Standard output contains data; standard error contains diagnostics. `--json` exists on every command, including failures. Exit codes are 0 success, 1 storage/verification failure, 2 invalid arguments, 3 lock contention and 130 cancellation. Ctrl+C stops admission and awaits safe disposal; it does not interrupt an in-progress durable installation.
+`stratum` uses System.CommandLine 3.x stable. Binding performs syntax/encoding validation, handlers call public engine or inspection services, and renderer services produce human output or one structured JSON result. Standard output contains data; standard error contains diagnostics. `--json` exists on every command, including failures. Exit codes are 0 success, 1 storage/verification failure, 2 invalid arguments, 3 lock contention and 130 cancellation. Ctrl+C stops admission and awaits safe disposal; it does not interrupt an in-progress durable installation.
 
 | Commands | Handler behavior |
 |---|---|
@@ -704,9 +704,8 @@ ADR responsibilities are fixed: 0001 runtime; 0002 skip-list concurrency; 0003 q
 
 ## Appendix A. Interim behavior by delivery phase
 
-The engine is delivered in phases. Phase 4 assembled the full LSM: MemTable rotation, immutable MemTables, the manifest and CURRENT, flush, compaction, snapshots, statistics and events now behave as specified above. The following rules still apply; each is removed by the phase named.
+The engine was delivered in phases. Phase 4 assembled the full LSM, and Phase 5 completed live-session and offline verification, repair and live-session inspection, so every section above now describes delivered behavior. One rule recorded during delivery remains in force permanently.
 
-| Phase | Interim rule | Removed in |
+| Phase | Rule | Removed in |
 |---|---|---|
-| 2 | `StratumDb` has no `VerifyAsync`, `RepairAsync`, `OpenSstAsync`, `OpenWalAsync` or `OpenManifestAsync`: live-session verification, offline verification and repair, and live-session inspection are absent. Recovery findings are reported through `BackgroundError` events only, not through a `VerifyReport`. | 5 |
 | 2 | `PutAsync` and `DeleteAsync` are one-operation batches and are subject to `MaxBatchBytes`. A group-composition failure that never reached the WAL fails its callers with `BackgroundFailure`. | permanent |
