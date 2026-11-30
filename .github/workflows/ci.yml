@@ -52,7 +52,7 @@ jobs:
         run: dotnet build Stratum.slnx -c Release --no-restore -warnaserror
 
       - name: Test with coverage
-        run: dotnet test --solution Stratum.slnx -c Release --no-build --coverage --coverage-output-format cobertura
+        run: dotnet test --solution Stratum.slnx -c Release --no-build --coverage --coverage-output-format cobertura --coverage-settings coverage.settings.xml
 
       - name: Verify formatting
         run: dotnet format Stratum.slnx --verify-no-changes --no-restore
