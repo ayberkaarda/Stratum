@@ -3,6 +3,7 @@ using Stratum.Engine.SSTable;
 
 namespace Stratum.Engine.Tests.Cache;
 
+[Collection(AllocationTestGroup.Name)]
 public sealed class BlockCacheTests
 {
     private const int Overhead = BlockCache.EntryOverheadBytes;

@@ -5,12 +5,13 @@ namespace Stratum.Engine.IntegrationTests;
 
 public sealed class RecoveryLifecycleTests
 {
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Torn_last_segment_reports_exact_truncation_and_recovery_is_idempotent()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("recovery-tail");
-        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             await database.PutAsync(new byte[] { 1 }, new byte[] { 2 }, ct: TestContext.Current.CancellationToken);
         }
@@ -19,7 +20,7 @@ public sealed class RecoveryLifecycleTests
         long offset = IntegrationSupport.ReadAll(fileSystem, log).Length;
         IntegrationSupport.AppendDamagedTail(fileSystem, log);
         fileSystem.Crash();
-        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             WalRecoveryFinding finding = Assert.Single(recovered.RecoveryFindings);
             Assert.Equal(Path.GetFileName(log), finding.FileName);
@@ -32,21 +33,22 @@ public sealed class RecoveryLifecycleTests
             Assert.Equal(1UL, recovered.VisibleSequence);
         }
 
-        await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken);
+        await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         Assert.Empty(reopened.RecoveryFindings);
         Assert.Equal(new byte[] { 2 }, IntegrationSupport.Get(reopened, [1]));
     }
 
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Last_segment_stops_at_first_defect_even_with_valid_records_after_it(bool paranoid)
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("recovery-cutoff-" + paranoid);
         (string log, long offset, long length) = await PrepareInteriorDamageAsync(fileSystem, path);
         await using StratumDb recovered = await StratumDb.OpenAsync(path,
-            IntegrationSupport.Options() with { ParanoidChecks = paranoid }, fileSystem, ct: TestContext.Current.CancellationToken);
+            IntegrationSupport.Options() with { ParanoidChecks = paranoid }, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         WalRecoveryFinding finding = Assert.Single(recovered.RecoveryFindings);
         Assert.Equal(Path.GetFileName(log), finding.FileName);
         Assert.Equal(offset, finding.Offset);
@@ -58,14 +60,15 @@ public sealed class RecoveryLifecycleTests
         Assert.Null(IntegrationSupport.Get(recovered, [3]));
     }
 
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Earlier_segment_damage_fails_paranoid_open_and_opt_in_salvage_reports_it()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("earlier-damage");
         string firstLog;
         long nextRecord;
-        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             await database.PutAsync(new byte[] { 1 }, new byte[40000], ct: TestContext.Current.CancellationToken);
             firstLog = IntegrationSupport.LastLog(fileSystem, path);
@@ -73,18 +76,25 @@ public sealed class RecoveryLifecycleTests
             await database.PutAsync(new byte[] { 2 }, new byte[] { 22 }, ct: TestContext.Current.CancellationToken);
         }
 
-        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             await database.PutAsync(new byte[] { 3 }, new byte[] { 33 }, ct: TestContext.Current.CancellationToken);
         }
 
+        // Recovery reuses the last WAL; supply a later segment to exercise earlier-segment policy.
+        using (IRandomAccessFile later = fileSystem.CreateFile(Path.Combine(path, "999999.log")))
+        {
+            later.FlushToDisk();
+        }
+
+        fileSystem.SyncDirectory(path);
         DamageChecksum(fileSystem, firstLog, 0);
         StratumCorruptionException error = await Assert.ThrowsAsync<StratumCorruptionException>(async () =>
-            await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken));
+            await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken));
         Assert.Equal(Path.GetFileName(firstLog), error.FileName);
         Assert.Equal(0L, error.Offset);
         await using StratumDb salvaged = await StratumDb.OpenAsync(path,
-            IntegrationSupport.Options() with { ParanoidChecks = false }, fileSystem, ct: TestContext.Current.CancellationToken);
+            IntegrationSupport.Options() with { ParanoidChecks = false }, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         WalRecoveryFinding finding = Assert.Single(salvaged.RecoveryFindings);
         Assert.Equal(Path.GetFileName(firstLog), finding.FileName);
         Assert.Equal(0, finding.Offset);
@@ -96,16 +106,17 @@ public sealed class RecoveryLifecycleTests
         Assert.Equal(3UL, salvaged.VisibleSequence);
     }
 
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Read_only_crash_recovery_changes_neither_bytes_nor_namespace()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("read-only-recovery");
         (_, long offset, long length) = await PrepareInteriorDamageAsync(fileSystem, path);
         Dictionary<string, byte[]> before = SnapshotFiles(fileSystem, path);
         fileSystem.ClearBoundaries();
         await using (StratumDb database = await StratumDb.OpenAsync(path,
-            IntegrationSupport.Options() with { ReadOnly = true }, fileSystem, ct: TestContext.Current.CancellationToken))
+            IntegrationSupport.Options() with { ReadOnly = true }, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             Assert.Equal(1UL, database.VisibleSequence);
             Assert.Equal(new byte[] { 11 }, IntegrationSupport.Get(database, [1]));
@@ -139,16 +150,17 @@ public sealed class RecoveryLifecycleTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Lock_disposal_iterator_invalidation_and_reopen_follow_lifetime_contract()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("lifetime");
-        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken);
+        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         try
         {
             await Assert.ThrowsAsync<DatabaseLockedException>(async () =>
-                await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken));
+                await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken));
             await database.FlushAsync(ct: TestContext.Current.CancellationToken);
             Assert.Equal(0UL, database.VisibleSequence);
             await database.PutAsync(new byte[] { 1 }, ReadOnlyMemory<byte>.Empty, ct: TestContext.Current.CancellationToken);
@@ -156,11 +168,11 @@ public sealed class RecoveryLifecycleTests
             iterator.SeekToFirst();
             Assert.True(iterator.IsValid);
             Assert.Empty(iterator.Value.ToArray());
-            ulong snapshot = iterator.SnapshotSequence;
+            Assert.Equal(1UL, iterator.SnapshotSequence);
             await database.DisposeAsync();
             await database.DisposeAsync();
-            Assert.False(iterator.IsValid);
-            Assert.Equal(snapshot, iterator.SnapshotSequence);
+            Assert.Throws<ObjectDisposedException>(() => iterator.IsValid);
+            Assert.Throws<ObjectDisposedException>(() => iterator.SnapshotSequence);
             Assert.Throws<ObjectDisposedException>(iterator.SeekToFirst);
             Assert.Throws<ObjectDisposedException>(() => iterator.Key.ToArray());
             Assert.Throws<ObjectDisposedException>(() => iterator.Value.ToArray());
@@ -176,7 +188,7 @@ public sealed class RecoveryLifecycleTests
             Assert.Equal(StratumErrorCode.Disposed, lookupError.Code);
             StratumException iteratorError = Assert.Throws<StratumException>(() => database.CreateIterator());
             Assert.Equal(StratumErrorCode.Disposed, iteratorError.Code);
-            await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken);
+            await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
             Assert.Equal(Array.Empty<byte>(), IntegrationSupport.Get(reopened, [1]));
         }
         finally
@@ -185,9 +197,10 @@ public sealed class RecoveryLifecycleTests
         }
     }
 
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Physical_file_system_preserves_writes_across_reopen()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         string path = Path.Combine(Path.GetTempPath(), "stratum-smoke-" + Guid.NewGuid().ToString("N"));
         try
         {
@@ -217,7 +230,7 @@ public sealed class RecoveryLifecycleTests
     {
         string log;
         long offset;
-        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             await database.PutAsync(new byte[] { 1 }, new byte[] { 11 }, ct: TestContext.Current.CancellationToken);
             log = IntegrationSupport.LastLog(fileSystem, path);

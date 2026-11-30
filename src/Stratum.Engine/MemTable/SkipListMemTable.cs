@@ -68,6 +68,7 @@ internal sealed class SkipListMemTable
     private int _height = 1;
     private uint _random;
     private long _entryCount;
+    private long _usedBytes;
     private long _slabBytes;
     private long _directoryBytes;
 
@@ -94,9 +95,15 @@ internal sealed class SkipListMemTable
     /// <summary>Gets the internal key order of this table.</summary>
     public InternalKeyComparer Comparer { get; }
 
-    /// <summary>Gets an estimate of the memory held by this table: arena chunks (keys, values and unused chunk
-    /// tails), node slabs (headers, trailers and links) and directories. Thread-safe and monotonic.</summary>
-    public long ApproximateMemoryUsage =>
+    /// <summary>Gets an estimate of the memory used by the linked entries: their key and value bytes and their node
+    /// records (headers, trailers and links), plus the head links. Capacity that is reserved but not yet used (the
+    /// rest of an arena chunk, a <see cref="Reserve"/> region, empty slab space) is not counted, so a small write
+    /// buffer budget holds as many entries as their size allows. Thread-safe, lock-free and monotonic.</summary>
+    public long ApproximateMemoryUsage => Volatile.Read(ref _usedBytes) + FixedOverhead;
+
+    /// <summary>Gets the memory reserved by this table: every arena chunk, node slab and directory, used or not.
+    /// Thread-safe and monotonic.</summary>
+    internal long ReservedMemory =>
         _arena.ReservedBytes + Volatile.Read(ref _slabBytes) + Volatile.Read(ref _directoryBytes) + FixedOverhead;
 
     /// <summary>Gets the number of linked entries. Thread-safe.</summary>
@@ -256,6 +263,7 @@ internal sealed class SkipListMemTable
             }
         }
 
+        Volatile.Write(ref _usedBytes, _usedBytes + payloadLength + ((long)recordInts * sizeof(int)));
         Volatile.Write(ref _entryCount, _entryCount + 1);
     }
 

@@ -9,6 +9,9 @@ namespace Stratum;
 /// </remarks>
 public sealed record ReadOptions
 {
+    /// <summary>Gets the retained sequence to read, or null for the current published sequence.</summary>
+    public Snapshot? Snapshot { get; init; }
+
     /// <summary>Gets the inclusive lower bound of an iterator, or <see langword="null"/> for no lower bound.</summary>
     public ReadOnlyMemory<byte>? LowerBound { get; init; }
 

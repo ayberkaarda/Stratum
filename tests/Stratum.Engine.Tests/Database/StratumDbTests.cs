@@ -208,7 +208,7 @@ public sealed class StratumDbTests
         await second;
         await db.DisposeAsync();
 
-        Assert.False(open.IsValid);
+        Assert.Throws<ObjectDisposedException>(() => open.IsValid);
         Assert.Throws<ObjectDisposedException>(() => open.Next());
         Assert.Throws<ObjectDisposedException>(() => open.SeekToFirst());
         open.Dispose();
@@ -240,7 +240,7 @@ public sealed class StratumDbTests
         fileSystem.ClearBoundaries();
         await db.DisposeAsync();
         Assert.Empty(fileSystem.Boundaries);
-        Assert.False(iterator.IsValid);
+        Assert.Throws<ObjectDisposedException>(() => iterator.IsValid);
         Assert.Equal(StratumErrorCode.Disposed, (await Assert.ThrowsAsync<StratumException>(
             () => PutAsync(db, "b", "2").AsTask())).Code);
     }
@@ -279,7 +279,8 @@ public sealed class StratumDbTests
         await Assert.ThrowsAsync<InvalidOperationException>(
             () => OpenAsync(fileSystem, path, new StratumOptions { ErrorIfExists = true }).AsTask());
         await using StratumDb reopened = await OpenAsync(fileSystem, path, new StratumOptions { CreateIfMissing = false });
-        Assert.True(fileSystem.FileExists(LogPath(path, 2)));
+        Assert.Equal([1UL], reopened.DescribeCurrentVersion().LiveWalNumbers);
+        Assert.Equal(["MANIFEST-000004"], FilesOfKind(fileSystem, path, DatabaseFileKind.Manifest));
     }
 
     [Fact]

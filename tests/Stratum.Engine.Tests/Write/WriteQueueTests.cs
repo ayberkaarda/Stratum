@@ -288,10 +288,11 @@ public sealed class WriteQueueTests
         await db.FlushAsync(Token);
         Assert.True(HasBoundary(fileSystem, FileSystemOperation.Flush, LogPath(path, 1)));
 
-        // A second barrier with nothing new appended needs no further flush.
+        // A second barrier with nothing new appended needs no further flush of any log, the fresh active one included.
         fileSystem.ClearBoundaries();
         await db.FlushAsync(Token);
-        Assert.False(HasBoundary(fileSystem, FileSystemOperation.Flush, LogPath(path, 1)));
+        Assert.DoesNotContain(fileSystem.Boundaries, boundary => boundary.Operation == FileSystemOperation.Flush
+            && IsLog(boundary.Path));
 
         fileSystem.Crash();
         await crashed.DisposeAsync();
@@ -447,6 +448,7 @@ public sealed class WriteQueueTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         WriteLog(fileSystem, path, 1, Record(InternalKey.MaxSequence - 1, ("high", "1")));
 
         StratumDb db = await OpenAsync(fileSystem, path);
@@ -480,6 +482,7 @@ public sealed class WriteQueueTests
         var fileSystem = new InMemoryFileSystem();
         using var gated = new GatedFileSystem(fileSystem);
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         WriteLog(fileSystem, path, 1, Record(InternalKey.MaxSequence - 3, ("high", "1")));
         StratumDb db = await OpenAsync(gated, path);
 
@@ -640,7 +643,6 @@ public sealed class WriteQueueTests
             using var batch = new WriteBatch();
             batch.Put(Bytes("b1"), Bytes("1")).Put(Bytes("b2"), Bytes("2"));
             queued.Add(db.WriteAsync(batch, null, Token).AsTask());
-            queued.Add(db.FlushAsync(Token).AsTask());
             queued.Add(PutAsync(db, "z", new string('z', 3000)).AsTask());
             gated.Open();
 
@@ -674,6 +676,8 @@ public sealed class WriteQueueTests
         gated.Close();
         Task blocked = PutAsync(db, "a", "1").AsTask();
         await gated.WaitForBlockedWriteAsync();
+        // Barriers use the control path and take no admission capacity; the queued write takes the last permit.
+        Task queued = PutAsync(db, "x", "0").AsTask();
         Task firstFlush = db.FlushAsync(Token).AsTask();
         Task secondFlush = db.FlushAsync(Token).AsTask();
         using var cancellation = new CancellationTokenSource();
@@ -683,13 +687,14 @@ public sealed class WriteQueueTests
         await cancellation.CancelAsync();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => canceled);
         gated.Open();
-        await Task.WhenAll(blocked, firstFlush, secondFlush);
+        await Task.WhenAll(blocked, queued, firstFlush, secondFlush);
         Assert.Null(Get(db, "b"));
+        Assert.Equal("0", Get(db, "x"));
 
         // The canceled request returned both of its permits.
         await PutAsync(db, "c", "3");
         await PutAsync(db, "d", "4");
-        Assert.Equal(3UL, db.VisibleSequence);
+        Assert.Equal(4UL, db.VisibleSequence);
         await db.DisposeAsync();
     }
 

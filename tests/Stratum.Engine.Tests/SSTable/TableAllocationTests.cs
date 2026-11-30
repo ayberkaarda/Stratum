@@ -8,6 +8,7 @@ using static Stratum.Engine.Tests.SSTable.TableTestSupport;
 
 namespace Stratum.Engine.Tests.SSTable;
 
+[Collection(AllocationTestGroup.Name)]
 public sealed class TableAllocationTests(ITestOutputHelper output)
 {
     [Theory]

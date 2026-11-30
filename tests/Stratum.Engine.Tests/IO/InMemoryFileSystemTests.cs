@@ -5,6 +5,54 @@ namespace Stratum.Engine.Tests.IO;
 public sealed class InMemoryFileSystemTests
 {
     [Fact]
+    public async Task Crashed_session_rejects_namespace_operations_and_shutdown_after_recovery()
+    {
+        using var fixture = new FileSystemFixture();
+        var storage = (InMemoryFileSystem)fixture.FileSystem;
+        IFileSystem session = storage.CreateCrashSession();
+        string path = fixture.PathFor("000001.log");
+        using IRandomAccessFile file = session.CreateFile(path);
+        file.Write([1], 0);
+        file.FlushToDisk();
+        session.SyncDirectory(fixture.DirectoryPath);
+        using IDisposable held = session.AcquireLock(fixture.DirectoryPath);
+        storage.Crash();
+        storage.ClearFault();
+        var operations = new Action[]
+        {
+            () => session.CreateDirectory(fixture.DirectoryPath),
+            () => session.FileExists(path),
+            () => session.CreateFile(fixture.PathFor("000002.log")),
+            () => session.OpenFile(path),
+            () => session.RenameFile(path, fixture.PathFor("000002.log")),
+            () => session.DeleteFile(path),
+            () => session.ListFiles(fixture.DirectoryPath),
+            () => session.SyncDirectory(fixture.DirectoryPath),
+            () => session.AcquireLock(fixture.DirectoryPath),
+        };
+        storage.ClearBoundaries();
+        foreach (Action operation in operations) { Assert.Throws<SimulatedCrashException>(operation); }
+        Assert.Throws<SimulatedCrashException>(() => file.Write([2], 0));
+        Assert.Throws<SimulatedCrashException>(() => file.Read(new byte[1], 0));
+        Assert.Throws<SimulatedCrashException>(() => file.SetLength(0));
+        Assert.Throws<SimulatedCrashException>(file.FlushToDisk);
+        Assert.Throws<SimulatedCrashException>(() => file.Length);
+        Assert.Empty(storage.Boundaries);
+        IFileSystem recovered = storage.CreateCrashSession();
+        Assert.True(recovered.FileExists(path));
+        string databasePath = fixture.PathFor("database");
+        StratumDb database = await StratumDb.OpenAsync(databasePath, new StratumOptions(), storage.CreateCrashSession(),
+            ct: TestContext.Current.CancellationToken);
+        await database.PutAsync(new byte[] { 1 }, new byte[] { 2 }, ct: TestContext.Current.CancellationToken);
+        storage.Crash();
+        storage.ClearFault();
+        storage.ClearBoundaries();
+        Exception? failure = await Record.ExceptionAsync(() => database.DisposeAsync().AsTask());
+        if (failure is not null) { Assert.IsType<SimulatedCrashException>(failure.GetBaseException()); }
+        Assert.Empty(storage.Boundaries);
+    }
+
+    [Fact]
     public void File_flush_does_not_persist_a_new_name()
     {
         using var fixture = new FileSystemFixture();

@@ -65,6 +65,58 @@ internal sealed class InMemoryFileSystem : IFileSystem
     private Fault? _fault;
     private int _epoch;
 
+    /// <summary>Captures a database lifetime; a crash permanently rejects its namespace operations.</summary>
+    internal IFileSystem CreateCrashSession()
+    {
+        lock (_gate) { return new CrashSession(this, _epoch); }
+    }
+
+    private sealed class CrashSession(InMemoryFileSystem owner, int epoch) : IFileSystem
+    {
+        private object Gate => owner._gate;
+
+        private void Check()
+        {
+            if (epoch != owner._epoch) { throw new SimulatedCrashException(); }
+        }
+
+        private T Run<T>(Func<T> action)
+        {
+            lock (owner._gate)
+            {
+                Check();
+                return action();
+            }
+        }
+
+        private void Run(Action action) => Run(() => { action(); return true; });
+        public void CreateDirectory(string path) => Run(() => owner.CreateDirectory(path));
+        public bool FileExists(string path) => Run(() => owner.FileExists(path));
+        public IRandomAccessFile CreateFile(string path) => Run(() => new SessionFile(this, owner.CreateFile(path)));
+        public IRandomAccessFile OpenFile(string path, bool writable = false, bool inspection = false) => Run(() => new SessionFile(this, owner.OpenFile(path, writable, inspection)));
+        public void RenameFile(string source, string destination, bool replace = false) => Run(() => owner.RenameFile(source, destination, replace));
+        public void DeleteFile(string path) => Run(() => owner.DeleteFile(path));
+        public string[] ListFiles(string directory) => Run(() => owner.ListFiles(directory));
+        public void SyncDirectory(string directory) => Run(() => owner.SyncDirectory(directory));
+        public IDisposable AcquireLock(string directory, bool readOnly = false) => Run(() => owner.AcquireLock(directory, readOnly));
+
+        private sealed class SessionFile(CrashSession session, IRandomAccessFile file) : IRandomAccessFile
+        {
+            public long Length => session.Run(() => file.Length);
+            public int Read(Span<byte> destination, long offset)
+            {
+                lock (session.Gate) { session.Check(); return file.Read(destination, offset); }
+            }
+            public void Write(ReadOnlySpan<byte> source, long offset)
+            {
+                lock (session.Gate) { session.Check(); file.Write(source, offset); }
+            }
+            public void SetLength(long length) => session.Run(() => file.SetLength(length));
+            public void FlushToDisk() => session.Run(file.FlushToDisk);
+            public void Dispose() => file.Dispose();
+        }
+    }
+
     internal bool WriteThroughRenames { get; init; }
 
     internal int NodeCount
@@ -99,13 +151,13 @@ internal sealed class InMemoryFileSystem : IFileSystem
 
     /// <summary>Injects one error or crash at the selected occurrence, relative to this call.</summary>
     internal void InjectFault(FileSystemOperation operation, int occurrence = 1,
-        FaultTiming timing = FaultTiming.Before, bool crash = false, CrashOptions? damage = null, Func<string, bool>? pathPredicate = null, bool discardUnsyncedOnFlushFailure = false)
+        FaultTiming timing = FaultTiming.Before, bool crash = false, CrashOptions? damage = null, Func<string, bool>? pathPredicate = null, bool discardUnsyncedOnFlushFailure = false, Func<CrashOptions>? crashDamageFactory = null)
     {
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(occurrence);
         ValidateDamage(damage);
         lock (_gate)
         {
-            _fault = new Fault(operation, occurrence, timing, crash, damage ?? new CrashOptions(), pathPredicate, discardUnsyncedOnFlushFailure);
+            _fault = new Fault(operation, occurrence, timing, crash, damage ?? new CrashOptions(), pathPredicate, discardUnsyncedOnFlushFailure, crashDamageFactory);
         }
     }
 
@@ -450,7 +502,7 @@ internal sealed class InMemoryFileSystem : IFileSystem
 
         if (fault.Crash)
         {
-            CrashCore(fault.Damage);
+            CrashCore(fault.CrashDamageFactory?.Invoke() ?? fault.Damage);
             throw new SimulatedCrashException();
         }
 
@@ -642,8 +694,9 @@ internal sealed class InMemoryFileSystem : IFileSystem
 
     private sealed record PendingWrite(int Offset, byte[] Bytes, int? Length = null);
 
-    private sealed class Fault(FileSystemOperation operation, int remaining, FaultTiming timing, bool crash, CrashOptions damage, Func<string, bool>? pathPredicate, bool discardUnsyncedOnFlushFailure)
+    private sealed class Fault(FileSystemOperation operation, int remaining, FaultTiming timing, bool crash, CrashOptions damage, Func<string, bool>? pathPredicate, bool discardUnsyncedOnFlushFailure, Func<CrashOptions>? crashDamageFactory)
     {
+        internal Func<CrashOptions>? CrashDamageFactory { get; } = crashDamageFactory;
         internal Func<string, bool>? PathPredicate { get; } = pathPredicate;
         internal bool DiscardUnsyncedOnFlushFailure { get; } = discardUnsyncedOnFlushFailure;
         internal FileSystemOperation Operation { get; } = operation;

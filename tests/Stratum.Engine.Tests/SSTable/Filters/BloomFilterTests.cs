@@ -6,6 +6,7 @@ using Stratum.Engine.Tests.Database;
 
 namespace Stratum.Engine.Tests.SSTable.Filters;
 
+[Collection(AllocationTestGroup.Name)]
 public sealed class BloomFilterTests
 {
     [Fact]
