@@ -21,4 +21,8 @@
     <Using Include="Xunit" />
   </ItemGroup>
 
+  <ItemGroup>
+    <None Include="SSTable/Golden/*.sst" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+
 </Project>
