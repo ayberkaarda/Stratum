@@ -113,3 +113,8 @@ dotnet_diagnostic.CA2007.severity = warning
 dotnet_diagnostic.CA2007.severity = none
 # Test method names use underscores to separate scenario and expectation.
 dotnet_diagnostic.CA1707.severity = none
+
+[fuzz/Stratum.Fuzz.Tests/**.cs]
+# Same test conventions as tests/.
+dotnet_diagnostic.CA2007.severity = none
+dotnet_diagnostic.CA1707.severity = none

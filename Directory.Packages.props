@@ -10,6 +10,13 @@
     <PackageVersion Include="System.IO.Hashing" Version="11.0.0" />
   </ItemGroup>
 
+  <ItemGroup Label="Tooling">
+    <!-- System.CommandLine 3.0.0 is the newest stable release; the CLI tests and the Native AOT publish pass on it. -->
+    <PackageVersion Include="System.CommandLine" Version="3.0.0" />
+    <PackageVersion Include="BenchmarkDotNet" Version="0.15.8" />
+    <PackageVersion Include="SharpFuzz" Version="2.3.0" />
+  </ItemGroup>
+
   <ItemGroup Label="Tests">
     <PackageVersion Include="xunit.v3.mtp-v2" Version="4.0.3" />
     <PackageVersion Include="Microsoft.Testing.Extensions.CodeCoverage" Version="18.12.0" />
