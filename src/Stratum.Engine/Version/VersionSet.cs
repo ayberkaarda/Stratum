@@ -18,6 +18,7 @@ internal sealed class VersionSet : IVersionCoordinator, IDisposable, IThreadPool
     private readonly Lock _liveLock = new();
     private readonly HashSet<LsmVersion> _live = [];
     private readonly HashSet<ulong> _pending = [];
+    private readonly Dictionary<ulong, int> _pins = [];
     private LsmVersion _current;
     private ReadViewSlot? _views;
     private IRandomAccessFile? _manifest;
@@ -376,12 +377,70 @@ internal sealed class VersionSet : IVersionCoordinator, IDisposable, IThreadPool
     }
     private static StratumCorruptionException Corruption(string name, long offset) => new("Invalid manifest state.", name, offset);
 
+    /// <summary>
+    /// Pins file numbers against obsolete-file collection until the returned pin is disposed. Pins nest: a number
+    /// stays protected while any pin holds it. Numbers of any kind (table, log, manifest) may be pinned, including
+    /// numbers that are not live; pinning never fails, also after a fault or disposal. Takes
+    /// <see cref="MetadataLock"/>, so a caller that holds it can select live files and pin them atomically.
+    /// </summary>
+    /// <param name="numbers">The file numbers; duplicates are pinned once per occurrence.</param>
+    /// <returns>The pin; its disposal releases every number once and requests a collection pass.</returns>
+    internal FilePin PinFiles(ReadOnlySpan<ulong> numbers)
+    {
+        ulong[] pinned = numbers.ToArray();
+        lock (MetadataLock)
+        {
+            foreach (ulong number in pinned)
+            {
+                ref int count = ref System.Runtime.InteropServices.CollectionsMarshal.GetValueRefOrAddDefault(_pins, number, out _);
+                count++;
+            }
+        }
+        return new FilePin(this, pinned);
+    }
+
+    /// <summary>Releases the numbers of one pin and requests a collection pass; called once by <see cref="FilePin"/>.</summary>
+    /// <param name="numbers">The pinned numbers.</param>
+    internal void Unpin(ulong[] numbers)
+    {
+        lock (MetadataLock)
+        {
+            foreach (ulong number in numbers)
+            {
+                if (_pins.TryGetValue(number, out int count)) { if (count <= 1) { _pins.Remove(number); } else { _pins[number] = count - 1; } }
+            }
+        }
+        _obsolete?.Invoke();
+    }
+
+    /// <summary>
+    /// Captures the current manifest and its length while no edit is being appended (the installer gate is held), so
+    /// every byte below the length belongs to a complete, synced record.
+    /// </summary>
+    /// <param name="manifestNumber">The current manifest number; 0 when no manifest exists.</param>
+    /// <param name="length">The appended length of the writable manifest, or 0 when there is none.</param>
+    /// <returns>False when no writable manifest is open (read-only or not yet written); the caller then uses the file
+    /// length, which cannot change because nothing appends.</returns>
+    internal bool TryCaptureManifestBoundary(out ulong manifestNumber, out long length)
+    {
+        lock (_installer)
+        {
+            lock (MetadataLock)
+            {
+                manifestNumber = _manifestNumber;
+                if (_writer is null) { length = 0; return false; }
+                length = _writer.Length;
+                return true;
+            }
+        }
+    }
+
     internal void CaptureLiveFiles(HashSet<ulong> tables, HashSet<ulong> pending, out ulong log, out ulong manifest)
     {
         lock (MetadataLock)
         {
             lock (_liveLock) { foreach (LsmVersion version in _live) { version.AddFileNumbersTo(tables); } }
-            pending.UnionWith(_pending); log = _durableLog; manifest = _manifestNumber;
+            pending.UnionWith(_pending); pending.UnionWith(_pins.Keys); log = _durableLog; manifest = _manifestNumber;
         }
     }
 
@@ -389,7 +448,7 @@ internal sealed class VersionSet : IVersionCoordinator, IDisposable, IThreadPool
     {
         lock (MetadataLock)
         {
-            if (Failure is not null || _pending.Contains(number)) { return false; }
+            if (Failure is not null || _pending.Contains(number) || _pins.ContainsKey(number)) { return false; }
             if (kind == DatabaseFileKind.Table)
             {
                 lock (_liveLock)
