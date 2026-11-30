@@ -1,0 +1,8 @@
+bin/
+obj/
+TestResults/
+*.user
+.vs/
+.idea/
+BenchmarkDotNet.Artifacts/
+*.cobertura.xml

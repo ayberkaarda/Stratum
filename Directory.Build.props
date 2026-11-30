@@ -1,0 +1,35 @@
+<Project>
+
+  <PropertyGroup Label="Language and runtime">
+    <TargetFramework>net11.0</TargetFramework>
+    <!-- C# 15 is the default for net11.0; it is pinned explicitly so an SDK roll-forward cannot change it silently. -->
+    <LangVersion>15</LangVersion>
+    <Nullable>enable</Nullable>
+    <!--
+      Implicit usings are enabled: the default set (System, System.IO, System.Linq,
+      System.Collections.Generic, System.Threading, System.Threading.Tasks, ...) only removes
+      boilerplate and adds no package or runtime dependency. Hot paths stay free of LINQ by
+      review, not by hiding the namespace.
+    -->
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Features>strict</Features>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Quality gates">
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <MSBuildTreatWarningsAsErrors>true</MSBuildTreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <EnableNETAnalyzers>true</EnableNETAnalyzers>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Reproducible builds">
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true' or '$(GITHUB_ACTIONS)' == 'true' or '$(TF_BUILD)' == 'true'">true</ContinuousIntegrationBuild>
+  </PropertyGroup>
+
+  <PropertyGroup Label="Source projects" Condition="$(MSBuildProjectDirectory.Replace('\', '/').Contains('/src/'))">
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+
+</Project>

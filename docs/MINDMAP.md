@@ -119,13 +119,13 @@ Attribution notes:
 | VS-FLS | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
 | VS-LCP | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | 0008 |
 | VS-GC | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
-| DU-FS | 1 | core | planned | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
-| DU-SYNC | 1 | core | planned | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
-| DU-LOCK | 1 | core | planned | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | — |
+| DU-FS | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
+| DU-SYNC | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
+| DU-LOCK | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | — |
 | DU-REC | 2, 4 | version | planned | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | 0005 |
 | DU-VFY | 5 | version | planned | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | — |
 | API-DB | 2, 4 | core | planned | `src/Stratum.Engine/StratumDb.cs`, `src/Stratum.Abstractions/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.IntegrationTests/` | — |
-| API-OPT | 1 | core | planned | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Primitives/Comparers/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.Tests/Primitives/Comparers/` | 0012 |
+| API-OPT | 1 | core | done | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Primitives/Comparers/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.Tests/Primitives/Comparers/` | 0012 |
 | API-INS | 3, 5 | core | planned | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/Inspection/` | `tests/Stratum.Engine.Tests/Diagnostics/Inspection/`, `tests/Stratum.Engine.IntegrationTests/` | — |
 | API-EVT | 4 | core | planned | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
 | API-MET | 4 | core | planned | `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
@@ -140,8 +140,8 @@ Attribution notes:
 | UI-SNP | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | TL-CLI | 5 | qa-tooling | planned | `src/Stratum.Cli/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | TL-BEN | 5 | qa-tooling | planned | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
-| TL-CI | 1 | core | planned | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
-| QA-UNI | 1–6 | all | planned | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
+| TL-CI | 1 | core | done | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
+| QA-UNI | 1–6 | all | in-progress | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
 | QA-MOD | 2, 4, 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-CRS | 2, 4, 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-STR | 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
@@ -171,3 +171,4 @@ The following are binding. They are not implemented, no extension points or hook
 | Phase | Change |
 |---|---|
 | 0 | Initial mind map and traceability table written. All 48 nodes set to `planned`. |
+| 1 | DU-FS, DU-SYNC, DU-LOCK, API-OPT and TL-CI set to `done`; QA-UNI set to `in-progress`. Primitives delivered with 100 percent line coverage. |
