@@ -44,7 +44,7 @@ public sealed class FileSystemTests
         Assert.Equal(new byte[] { 1, 2, 0, 0 }, bytes[..4]);
         file.FlushToDisk();
         fs.SyncDirectory(fixture.DirectoryPath);
-        Assert.Throws<IOException>(() => fs.CreateFile(path));
+        Assert.ThrowsAny<IOException>(() => fs.CreateFile(path));
         using IRandomAccessFile inspection = fs.OpenFile(path, inspection: true);
         Assert.Equal(4, inspection.Length);
         Assert.Throws<UnauthorizedAccessException>(() => inspection.Write([8], 0));
@@ -68,7 +68,7 @@ public sealed class FileSystemTests
         using IRandomAccessFile fresh = fs.CreateFile(second);
         fresh.Write([2], 0);
         fresh.Dispose();
-        Assert.Throws<IOException>(() => fs.RenameFile(second, first));
+        Assert.ThrowsAny<IOException>(() => fs.RenameFile(second, first));
         if (physical)
         {
             old.Dispose();

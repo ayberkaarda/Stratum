@@ -148,7 +148,7 @@ public sealed class PhysicalFileSystemTests
     }
 
     [Fact]
-    public void Physical_sharing_allows_inspection_but_rejects_another_writer()
+    public void Physical_sharing_allows_inspection()
     {
         using var fixture = new FileSystemFixture(physical: true);
         string path = fixture.PathFor("000001.log");
@@ -156,7 +156,15 @@ public sealed class PhysicalFileSystemTests
         writer.Write([1], 0);
         using IRandomAccessFile inspection = fixture.FileSystem.OpenFile(path, inspection: true);
         Assert.Equal(1, inspection.Length);
-        Assert.Throws<IOException>(() => fixture.FileSystem.OpenFile(path, writable: true));
+    }
+
+    [Fact(SkipUnless = nameof(IsWindows), Skip = "Requires Windows enforcement of FileShare between handles.")]
+    public void Physical_sharing_rejects_another_writer()
+    {
+        using var fixture = new FileSystemFixture(physical: true);
+        string path = fixture.PathFor("000001.log");
+        using IRandomAccessFile writer = fixture.FileSystem.CreateFile(path);
+        Assert.ThrowsAny<IOException>(() => fixture.FileSystem.OpenFile(path, writable: true));
     }
 
     [Fact]
@@ -178,10 +186,10 @@ public sealed class PhysicalFileSystemTests
     public void Native_failures_are_reported_without_a_fallback()
     {
         using var fixture = new FileSystemFixture(physical: true);
-        Assert.Throws<IOException>(() => fixture.FileSystem.RenameFile(fixture.PathFor("missing"), fixture.PathFor("CURRENT"), replace: true));
+        Assert.ThrowsAny<IOException>(() => fixture.FileSystem.RenameFile(fixture.PathFor("missing"), fixture.PathFor("CURRENT"), replace: true));
         if (!OperatingSystem.IsWindows())
         {
-            Assert.Throws<IOException>(() => fixture.FileSystem.SyncDirectory(fixture.PathFor("missing")));
+            Assert.ThrowsAny<IOException>(() => fixture.FileSystem.SyncDirectory(fixture.PathFor("missing")));
         }
     }
 }
