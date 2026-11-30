@@ -1,0 +1,117 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             x:Class="Stratum.Studio.Tests.Theme.ThemeGallery"
+             Background="{DynamicResource Brush.Surface.App}">
+  <!-- Mirrors the controls, table rows and badges frames of the design system canvas. -->
+  <Grid ColumnDefinitions="1.15*,0.85*,1*" ColumnSpacing="20" Margin="36,32">
+
+    <Border Grid.Column="0" Classes="panel" Padding="14,12">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="subtitle" Text="Controls" />
+        <StackPanel Orientation="Horizontal" Spacing="8">
+          <Button Classes="primary" Content="Open database" />
+          <Button Content="Verify" />
+          <Button Classes="quiet" Content="Cancel" />
+          <Button Classes="danger" Content="Delete key" />
+          <Button Content="Repair" IsEnabled="False" />
+        </StackPanel>
+        <Grid ColumnDefinitions="*,*" ColumnSpacing="10">
+          <StackPanel Grid.Column="0" Spacing="4">
+            <TextBlock Classes="caption" Text="Seek key (UTF-8)" />
+            <TextBox Classes="mono" Text="evt/2026-11-14T03" />
+          </StackPanel>
+          <StackPanel Grid.Column="1" Spacing="4">
+            <TextBlock Classes="caption" Text="Value (hex)" />
+            <TextBox Name="InvalidHex" Classes="mono" Text="7b 22 74 22 3a 3" />
+          </StackPanel>
+        </Grid>
+        <StackPanel Orientation="Horizontal" Spacing="12">
+          <Border Classes="segmented">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton GroupName="Encoding" Content="UTF-8" IsChecked="True" />
+              <RadioButton GroupName="Encoding" Content="Hex" />
+            </StackPanel>
+          </Border>
+          <Border Classes="segmented">
+            <StackPanel Orientation="Horizontal">
+              <RadioButton GroupName="Scan" Content="Range" />
+              <RadioButton GroupName="Scan" Content="Prefix" IsChecked="True" />
+              <RadioButton GroupName="Scan" Content="Seek" />
+            </StackPanel>
+          </Border>
+        </StackPanel>
+        <TabControl>
+          <TabItem Header="Hex dump" />
+          <TabItem Header="UTF-8" />
+          <TabItem Header="JSON" />
+        </TabControl>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Column="1" Classes="panel">
+      <StackPanel>
+        <TextBlock Classes="subtitle" Text="Table rows" Margin="14,12" />
+        <Border Classes="tableHeader">
+          <Grid ColumnDefinitions="*,110,70" Margin="10,0">
+            <TextBlock Grid.Column="0" Text="Key" />
+            <TextBlock Grid.Column="1" Text="Seq" HorizontalAlignment="Right" />
+            <TextBlock Grid.Column="2" Text="Size" HorizontalAlignment="Right" />
+          </Grid>
+        </Border>
+        <ListBox Theme="{StaticResource Table}" SelectedIndex="2">
+          <ListBoxItem>
+            <Grid ColumnDefinitions="*,110,70" Margin="10,0">
+              <TextBlock Classes="mono" Text="dev/0193/meta" />
+              <TextBlock Grid.Column="1" Classes="number" Text="18,440,112" />
+              <TextBlock Grid.Column="2" Classes="number" Text="412 B" />
+            </Grid>
+          </ListBoxItem>
+          <ListBoxItem>
+            <Grid ColumnDefinitions="*,110,70" Margin="10,0">
+              <TextBlock Classes="mono" Text="dev/0194/meta" />
+              <TextBlock Grid.Column="1" Classes="number" Text="18,437,905" />
+              <TextBlock Grid.Column="2" Classes="number" Text="398 B" />
+            </Grid>
+          </ListBoxItem>
+          <ListBoxItem>
+            <Grid ColumnDefinitions="*,110,70" Margin="10,0">
+              <TextBlock Classes="mono" Text="dev/0195/meta" />
+              <TextBlock Grid.Column="1" Classes="number" Text="18,441,077" />
+              <TextBlock Grid.Column="2" Classes="number" Text="1.2 KiB" />
+            </Grid>
+          </ListBoxItem>
+          <ListBoxItem>
+            <Grid ColumnDefinitions="*,110,70" Margin="10,0">
+              <TextBlock Classes="mono tombstone" Text="dev/0196/meta" />
+              <TextBlock Grid.Column="1" Classes="number" Text="18,442,001" />
+              <controls:StateBadge Grid.Column="2" Kind="Tombstone" Text="Delete" HorizontalAlignment="Right" />
+            </Grid>
+          </ListBoxItem>
+        </ListBox>
+      </StackPanel>
+    </Border>
+
+    <Border Grid.Column="2" Classes="panel" Padding="14,12">
+      <StackPanel Spacing="12">
+        <TextBlock Classes="subtitle" Text="Badges" />
+        <WrapPanel ItemSpacing="6" LineSpacing="6">
+          <controls:StateBadge Kind="Flush" Text="Flush" />
+          <controls:StateBadge Kind="Compaction" Text="Compaction" />
+          <controls:StateBadge Kind="Slowdown" Text="Slowdown" />
+          <controls:StateBadge Kind="Stopped" Text="Stopped" />
+          <controls:StateBadge Kind="Tombstone" Text="Tombstone" />
+          <controls:StateBadge Kind="Corruption" Text="Corruption" />
+          <controls:StateBadge Kind="Valid" Text="Valid" />
+          <controls:StateBadge Kind="Neutral" Text="Not checked" />
+          <controls:StateBadge Kind="Accent" Text="Selected" />
+        </WrapPanel>
+        <TextBlock Classes="display" Text="48.2k ops/s" />
+        <TextBlock Classes="title" Text="LSM tree" />
+        <TextBlock Text="Writes are delayed 1 ms while L0 holds 8 files." />
+        <TextBlock Classes="caption" Text="version 3127 · 685 live files" />
+        <TextBlock Classes="monoSmall secondary" Text="000082.sst · 0x01F4A000 · seq 18,442,907" />
+      </StackPanel>
+    </Border>
+  </Grid>
+</UserControl>
