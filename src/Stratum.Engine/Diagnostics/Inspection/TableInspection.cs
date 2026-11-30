@@ -27,6 +27,7 @@ internal sealed class TableInspection : SstInspection
     private readonly BloomDescription _bloom;
     private readonly BloomFilterReader? _prefixFilter;
     private int _disposed;
+    internal IDisposable? Pin { get; set; }
 
     /// <summary>Builds the descriptions. Does not take ownership of <paramref name="reader"/> on failure.</summary>
     /// <param name="reader">The open reader; owned by the inspection once construction succeeds.</param>
@@ -254,7 +255,8 @@ internal sealed class TableInspection : SstInspection
     {
         if (Interlocked.Exchange(ref _disposed, 1) == 0)
         {
-            _reader.Dispose();
+            try { _reader.Dispose(); }
+            finally { Pin?.Dispose(); }
         }
 
         return ValueTask.CompletedTask;
