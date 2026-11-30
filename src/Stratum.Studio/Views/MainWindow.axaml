@@ -1,0 +1,16 @@
+<Window xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+        xmlns:views="using:Stratum.Studio.Views"
+        x:Class="Stratum.Studio.Views.MainWindow"
+        x:DataType="shell:ShellViewModel"
+        Title="Stratum Studio"
+        Width="1440" Height="900"
+        MinWidth="1280" MinHeight="760"
+        WindowStartupLocation="CenterScreen">
+  <Panel>
+    <views:ShellView IsEnabled="{Binding !#ClosingOverlay.IsVisible}" />
+    <!-- Shown while quitting waits for the database to drain and close; its data context is the shutdown coordinator. -->
+    <views:ClosingOverlay Name="ClosingOverlay" />
+  </Panel>
+</Window>

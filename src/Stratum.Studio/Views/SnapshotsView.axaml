@@ -1,0 +1,162 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Snapshots"
+             x:Class="Stratum.Studio.Views.SnapshotsView"
+             x:DataType="vm:SnapshotsViewModel">
+
+  <DockPanel>
+    <!-- Header: title, summary, acquire. -->
+    <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Height="30" Margin="0,0,0,12">
+      <TextBlock Classes="title" Text="Snapshots" VerticalAlignment="Center" />
+      <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+      <TextBox Grid.Column="2" Width="220" Text="{Binding NewLabel}" PlaceholderText="Label for new snapshot"
+               AutomationProperties.Name="Snapshot label" />
+      <Button Grid.Column="3" Classes="primary" Content="Acquire snapshot" Command="{Binding AcquireCommand}" IsDefault="True" />
+    </Grid>
+
+    <!-- Sequence line. -->
+    <Border DockPanel.Dock="Top" Classes="panel" Padding="16,14,16,12" Margin="0,0,0,12">
+      <StackPanel Spacing="10">
+        <StackPanel Orientation="Horizontal" Spacing="10">
+          <TextBlock Classes="strong" Text="Sequence line" />
+          <TextBlock Classes="caption" VerticalAlignment="Bottom" Margin="0,0,0,1"
+                     Text="each snapshot pins the sequence it was acquired at; compaction keeps every version a live snapshot can still see" />
+        </StackPanel>
+        <controls:SequenceLine Margin="8,0,24,0"
+                               Start="{Binding SequenceLine.Start}"
+                               End="{Binding SequenceLine.End}"
+                               Caption="{Binding SequenceLine.RetainedText}"
+                               Marks="{Binding SequenceLine.Marks, Converter={x:Static conv:SequenceMarksConverter.Instance}}" />
+      </StackPanel>
+    </Border>
+
+    <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="0,8,0,0" TextWrapping="Wrap"
+               Text="{Binding ErrorMessage}"
+               IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+    <Grid ColumnSpacing="12">
+      <Grid.ColumnDefinitions>
+        <ColumnDefinition Width="*" MinWidth="740" />
+        <ColumnDefinition Width="0.5*" MinWidth="280" MaxWidth="380" />
+      </Grid.ColumnDefinitions>
+      <!-- Live snapshots. -->
+      <Border Grid.Column="0" Classes="panel">
+        <DockPanel>
+          <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,12,14,10">
+            <TextBlock Classes="strong" Text="Live snapshots" />
+            <TextBlock Classes="caption" Text="released explicitly or when the session closes" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+          </StackPanel>
+          <Border DockPanel.Dock="Top" Classes="tableHeader">
+            <Grid>
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="2*" MinWidth="130" />
+                <ColumnDefinition Width="90" />
+                <ColumnDefinition Width="168" />
+                <ColumnDefinition Width="64" />
+                <ColumnDefinition Width="96" />
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="136" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Grid.Column="0" Text="Label" Margin="10,0" />
+              <TextBlock Grid.Column="1" Text="Sequence" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="2" Text="Acquired" Margin="10,0" />
+              <TextBlock Grid.Column="3" Text="Age" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="4" Text="Writes since" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="5" Text="Used by" Margin="10,0" />
+            </Grid>
+          </Border>
+          <Panel>
+            <ListBox Name="SnapshotList"
+                     Theme="{StaticResource Table}"
+                     ItemsSource="{Binding Snapshots}"
+                     SelectedItem="{Binding Selected}">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem">
+                  <Setter Property="Height" Value="34" />
+                </Style>
+              </ListBox.Styles>
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:SnapshotRowViewModel">
+                  <Grid>
+                    <Grid.ColumnDefinitions>
+                      <ColumnDefinition Width="2*" MinWidth="130" />
+                      <ColumnDefinition Width="90" />
+                      <ColumnDefinition Width="168" />
+                      <ColumnDefinition Width="64" />
+                      <ColumnDefinition Width="96" />
+                      <ColumnDefinition Width="*" />
+                      <ColumnDefinition Width="136" />
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="{Binding Label}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                    <TextBlock Grid.Column="1" Classes="number" Text="{Binding SequenceText}" VerticalAlignment="Center" Margin="10,0" />
+                    <TextBlock Grid.Column="2" Classes="mono secondary" Text="{Binding AcquiredText}" VerticalAlignment="Center" Margin="10,0" />
+                    <TextBlock Grid.Column="3" Classes="number secondary" Text="{Binding AgeText}" VerticalAlignment="Center" Margin="10,0" />
+                    <TextBlock Grid.Column="4" Classes="number secondary" Text="{Binding WritesSinceText}" VerticalAlignment="Center" Margin="10,0" />
+                    <TextBlock Grid.Column="5" Classes="secondary" Text="{Binding UsedByText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="10,0" />
+                    <StackPanel Grid.Column="6" Orientation="Horizontal" HorizontalAlignment="Right" Spacing="2" Margin="0,0,6,0">
+                      <Button Classes="quiet compact" Content="Explore"
+                              Command="{Binding $parent[ListBox].((vm:SnapshotsViewModel)DataContext).ExploreCommand}"
+                              CommandParameter="{Binding}" />
+                      <Button Classes="quiet compact danger" Content="Release"
+                              Command="{Binding $parent[ListBox].((vm:SnapshotsViewModel)DataContext).ReleaseCommand}"
+                              CommandParameter="{Binding}" />
+                    </StackPanel>
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="caption" Margin="14,12" TextWrapping="Wrap"
+                       Text="No live snapshots. Acquire one to pin the current sequence for browsing."
+                       IsVisible="{Binding !Snapshots.Count}" />
+          </Panel>
+        </DockPanel>
+      </Border>
+
+      <!-- Selected snapshot. -->
+      <Border Grid.Column="1" Classes="panel" Padding="16,14">
+        <Panel>
+          <TextBlock Classes="caption" TextWrapping="Wrap"
+                     Text="Select a snapshot to see what it retains and what releasing it frees."
+                     IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNull}}" />
+          <DockPanel IsVisible="{Binding Selected, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel DockPanel.Dock="Bottom" Spacing="8">
+              <Button Classes="primary" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      Content="Open key explorer at this snapshot"
+                      Command="{Binding ExploreCommand}" CommandParameter="{Binding Selected}" />
+              <Button Classes="danger" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"
+                      Content="Release snapshot"
+                      Command="{Binding ReleaseCommand}" CommandParameter="{Binding Selected}" />
+            </StackPanel>
+            <StackPanel Spacing="12">
+              <StackPanel Orientation="Horizontal" Spacing="8">
+                <ContentControl Content="{Binding Selected}">
+                  <ContentControl.ContentTemplate>
+                    <DataTemplate x:DataType="vm:SnapshotRowViewModel">
+                      <TextBlock Classes="subtitle" Text="{Binding Label}" TextTrimming="CharacterEllipsis" MaxWidth="260" />
+                    </DataTemplate>
+                  </ContentControl.ContentTemplate>
+                </ContentControl>
+                <controls:StateBadge Kind="Accent" Text="selected" />
+              </StackPanel>
+              <Grid Classes="facts" ColumnDefinitions="96,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto" RowSpacing="8" ColumnSpacing="10">
+                <TextBlock Grid.Row="0" Classes="term" Text="Sequence" />
+                <TextBlock Grid.Row="0" Grid.Column="1" Classes="mono" Text="{Binding SelectedSequenceText}" />
+                <TextBlock Grid.Row="1" Classes="term" Text="Acquired" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding AcquiredAtText}" />
+                <TextBlock Grid.Row="2" Classes="term" Text="Visible now" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding VisibleNowText}" />
+                <TextBlock Grid.Row="3" Classes="term" Text="Behind by" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="mono" Text="{Binding BehindByText}" />
+                <TextBlock Grid.Row="4" Classes="term" Text="Oldest live" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Text="{Binding OldestLiveText}" TextWrapping="Wrap" />
+              </Grid>
+              <TextBlock Classes="secondary" Text="{Binding ReleaseImpactText}" TextWrapping="Wrap" />
+            </StackPanel>
+          </DockPanel>
+        </Panel>
+      </Border>
+    </Grid>
+  </DockPanel>
+</UserControl>

@@ -1,0 +1,405 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:encoding="using:Stratum.Studio.Services.Encoding"
+             xmlns:keys="using:Stratum.Studio.Services.Keys"
+             xmlns:stratum="using:Stratum"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Keys"
+             x:Class="Stratum.Studio.Views.KeyExplorerView"
+             x:DataType="vm:KeyExplorerViewModel">
+
+  <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" MinWidth="600" />
+      <ColumnDefinition Width="0.88*" MinWidth="436" MaxWidth="548" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Key list. -->
+    <Border Grid.Column="0" Classes="panel">
+      <DockPanel>
+        <Border DockPanel.Dock="Top"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1"
+                Padding="14,12">
+          <StackPanel Spacing="10">
+            <Grid ColumnSpacing="10">
+              <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto" />
+                <ColumnDefinition Width="Auto" />
+                <!-- The selector takes the free width up to 220 px; any surplus goes to the spacer before it. -->
+                <ColumnDefinition Width="*" />
+                <ColumnDefinition Width="100*" MinWidth="140" MaxWidth="220" />
+                <ColumnDefinition Width="Auto" />
+              </Grid.ColumnDefinitions>
+              <TextBlock Classes="title" Text="Key explorer" VerticalAlignment="Center" />
+              <Border Grid.Column="1" Classes="segmented">
+                <StackPanel Orientation="Horizontal">
+                  <RadioButton GroupName="ScanMode" Content="Range"
+                               IsChecked="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Range}}" />
+                  <RadioButton GroupName="ScanMode" Content="Prefix"
+                               IsChecked="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Prefix}}" />
+                  <RadioButton GroupName="ScanMode" Content="Seek"
+                               IsChecked="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Seek}}" />
+                </StackPanel>
+              </Border>
+              <ComboBox Grid.Column="3" Classes="mono" HorizontalAlignment="Stretch"
+                        ItemsSource="{Binding SnapshotChoices}"
+                        SelectedItem="{Binding SelectedSnapshot}"
+                        AutomationProperties.Name="Snapshot">
+                <ComboBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SnapshotChoiceViewModel">
+                    <TextBlock Text="{Binding Text}" TextTrimming="CharacterEllipsis" />
+                  </DataTemplate>
+                </ComboBox.ItemTemplate>
+              </ComboBox>
+              <Border Grid.Column="4" Classes="segmented">
+                <StackPanel Orientation="Horizontal">
+                  <RadioButton GroupName="KeyEncoding" Content="UTF-8"
+                               IsChecked="{Binding KeyEncoding, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static encoding:ByteEncoding.Utf8}}" />
+                  <RadioButton GroupName="KeyEncoding" Content="Hex"
+                               IsChecked="{Binding KeyEncoding, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static encoding:ByteEncoding.Hex}}" />
+                </StackPanel>
+              </Border>
+            </Grid>
+
+            <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
+              <StackPanel Grid.Column="0" Spacing="4"
+                          IsVisible="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Range}}">
+                <TextBlock Classes="caption" Text="Lower bound, inclusive" />
+                <TextBox Classes="mono" Text="{Binding LowerBoundText}" AutomationProperties.Name="Lower bound" />
+              </StackPanel>
+              <StackPanel Grid.Column="1" Spacing="4"
+                          IsVisible="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Range}}">
+                <TextBlock Classes="caption" Text="Upper bound, exclusive" />
+                <TextBox Classes="mono" Text="{Binding UpperBoundText}" AutomationProperties.Name="Upper bound" />
+              </StackPanel>
+              <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Spacing="4"
+                          IsVisible="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Prefix}}">
+                <TextBlock Classes="caption" Text="Prefix" />
+                <TextBox Classes="mono" Text="{Binding PrefixText}" AutomationProperties.Name="Prefix" />
+              </StackPanel>
+              <StackPanel Grid.Column="0" Grid.ColumnSpan="2" Spacing="4"
+                          IsVisible="{Binding ScanMode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static keys:KeyScanMode.Seek}}">
+                <TextBlock Classes="caption" Text="Seek to the first key at or after" />
+                <TextBox Classes="mono" Text="{Binding SeekText}" AutomationProperties.Name="Seek key" />
+              </StackPanel>
+              <Button Grid.Column="2" Classes="primary" Content="Scan" Command="{Binding ScanCommand}" VerticalAlignment="Bottom" IsDefault="True" />
+            </Grid>
+            <TextBlock Classes="error" Text="{Binding QueryError}"
+                       IsVisible="{Binding QueryError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Paging. -->
+        <Border DockPanel.Dock="Top"
+                Background="{DynamicResource Brush.Surface.Raised}"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1"
+                Padding="14,8">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Classes="icon" Command="{Binding FirstPageCommand}" ToolTip.Tip="First page" AutomationProperties.Name="First page">
+              <controls:StrokeIcon Data="{StaticResource Icon.PageFirst}" GridSize="14" Width="14" Height="14" StrokeThickness="1.5" />
+            </Button>
+            <Button Command="{Binding PreviousPageCommand}" Padding="8,0,12,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <controls:StrokeIcon Data="{StaticResource Icon.PagePrevious}" GridSize="14" Width="14" Height="14" StrokeThickness="1.5" VerticalAlignment="Center" />
+                <TextBlock Text="Previous 200" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Command="{Binding NextPageCommand}" Padding="12,0,8,0">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="Next 200" VerticalAlignment="Center" />
+                <controls:StrokeIcon Data="{StaticResource Icon.PageNext}" GridSize="14" Width="14" Height="14" StrokeThickness="1.5" VerticalAlignment="Center" />
+              </StackPanel>
+            </Button>
+            <Button Classes="icon" Command="{Binding LastPageCommand}" ToolTip.Tip="Last page" AutomationProperties.Name="Last page">
+              <controls:StrokeIcon Data="{StaticResource Icon.PageLast}" GridSize="14" Width="14" Height="14" StrokeThickness="1.5" />
+            </Button>
+            <TextBlock Classes="caption" Text="{Binding PageText}" VerticalAlignment="Center" Margin="6,0,0,0" />
+            <TextBlock Classes="caption" Text="Loading…" VerticalAlignment="Center" IsVisible="{Binding IsLoading}" />
+          </StackPanel>
+        </Border>
+
+        <!-- Footer statistics. -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0"
+                Padding="14,8">
+          <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="16">
+            <TextBlock Classes="caption" Text="{Binding CacheText}" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding IteratorText}" />
+            <TextBlock Grid.Column="2" Classes="caption" Text="{Binding EncodingNote}" HorizontalAlignment="Right" TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+        <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="14,8" TextWrapping="Wrap"
+                   Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+        <!-- Table. -->
+        <DockPanel>
+          <Border DockPanel.Dock="Top" Classes="tableHeader">
+            <Grid ColumnDefinitions="56,5*,116,76,2*">
+              <TextBlock Grid.Column="0" Text="#" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="1" Text="Key" Margin="10,0" />
+              <TextBlock Grid.Column="2" Text="Sequence" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="3" Text="Size" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="4" Text="Value" Margin="10,0" />
+            </Grid>
+          </Border>
+          <Panel>
+            <ListBox Name="KeyList"
+                     Theme="{StaticResource Table}"
+                     ItemsSource="{Binding Rows}"
+                     SelectedItem="{Binding SelectedRow}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:KeyRowViewModel">
+                  <Grid ColumnDefinitions="56,5*,116,76,2*">
+                    <TextBlock Grid.Column="0" Classes="number tertiary" Text="{Binding OrdinalText}" Margin="10,0" />
+                    <TextBlock Grid.Column="1" Classes="mono" Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" Margin="10,0" />
+                    <TextBlock Grid.Column="2" Classes="number secondary" Text="{Binding SequenceText}" Margin="10,0" />
+                    <TextBlock Grid.Column="3" Classes="number secondary" Text="{Binding SizeText}" Margin="10,0" />
+                    <TextBlock Grid.Column="4" Classes="mono tertiary" Text="{Binding ValuePreviewText}" TextTrimming="CharacterEllipsis" Margin="10,0" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="caption" Margin="14,12" TextWrapping="Wrap"
+                       Text="No keys in this range. Change the bounds or the snapshot and scan again."
+                       IsVisible="{Binding !Rows.Count}" />
+          </Panel>
+        </DockPanel>
+      </DockPanel>
+    </Border>
+
+    <!-- Docked value editor and pending batch. -->
+    <Border Grid.Column="1" Classes="panel">
+      <DockPanel>
+
+        <!-- Pending batch. -->
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0">
+          <StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8" Margin="14,10,14,6">
+              <TextBlock Classes="strong" Text="Pending batch" />
+              <TextBlock Classes="caption" Text="{Binding Batch.Summary}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+            </StackPanel>
+            <ListBox Name="BatchList"
+                     Theme="{StaticResource Table}"
+                     ItemContainerTheme="{StaticResource BatchRow}"
+                     Background="Transparent"
+                     MaxHeight="132"
+                     Margin="0,0,0,8"
+                     ItemsSource="{Binding Batch.Operations}"
+                     IsVisible="{Binding Batch.Operations.Count}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:PendingOperationViewModel">
+                  <Grid ColumnDefinitions="64,*,64,Auto" ColumnSpacing="10">
+                    <controls:StateBadge Text="{Binding Kind.Text}" Kind="{Binding Kind.Kind}" />
+                    <TextBlock Grid.Column="1" Classes="mono" Classes.tombstone="{Binding IsDelete}"
+                               Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="number secondary" Text="{Binding SizeText}" VerticalAlignment="Center" />
+                    <Button Grid.Column="3" Classes="quiet compact" Content="Remove"
+                            Command="{Binding $parent[ListBox].((vm:KeyExplorerViewModel)DataContext).Batch.RemoveCommand}"
+                            CommandParameter="{Binding}" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+            <TextBlock Classes="caption" Margin="14,0,14,8"
+                       Text="Add puts and deletes to apply them together in one atomic batch."
+                       IsVisible="{Binding !Batch.Operations.Count}" />
+            <TextBlock Name="BatchError" Classes="error" Margin="14,0,14,4" TextWrapping="Wrap"
+                       Text="{Binding Batch.ErrorMessage}"
+                       IsVisible="{Binding Batch.ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="14,8,14,12">
+              <Button Classes="quiet" Content="Clear" Command="{Binding Batch.ClearCommand}" />
+              <Button Grid.Column="2" Content="{Binding Batch.SyncText}" ToolTip.Tip="Durability of the batch write">
+                <Button.Flyout>
+                  <Flyout Placement="TopEdgeAlignedRight">
+                    <StackPanel Spacing="6">
+                      <TextBlock Classes="caption" Text="Sync for this batch" />
+                      <Border Classes="segmented">
+                        <StackPanel Orientation="Horizontal">
+                          <RadioButton GroupName="BatchSync" Content="Session default"
+                                       IsChecked="{Binding Batch.Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Null}}" />
+                          <RadioButton GroupName="BatchSync" Content="None"
+                                       IsChecked="{Binding Batch.Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.None}}" />
+                          <RadioButton GroupName="BatchSync" Content="Interval"
+                                       IsChecked="{Binding Batch.Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.Interval}}" />
+                          <RadioButton GroupName="BatchSync" Content="Always"
+                                       IsChecked="{Binding Batch.Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.Always}}" />
+                        </StackPanel>
+                      </Border>
+                    </StackPanel>
+                  </Flyout>
+                </Button.Flyout>
+              </Button>
+              <Button Grid.Column="3" Classes="primary" Content="Apply batch" Command="{Binding Batch.ApplyCommand}" />
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Value header. -->
+        <StackPanel DockPanel.Dock="Top" Spacing="8" Margin="14,12,14,10">
+          <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="8">
+            <TextBlock Classes="subtitle" Text="Value" VerticalAlignment="Center" />
+            <controls:StateBadge Grid.Column="1" Kind="Valid" Text="Put" IsVisible="{Binding Editor.HasValue}" />
+            <Button Grid.Column="3" Classes="quiet" Content="New key" Command="{Binding Editor.NewKeyCommand}" />
+            <Button Grid.Column="4" Classes="quiet" Content="Copy key" Command="{Binding CopyKeyCommand}" />
+          </Grid>
+          <TextBlock Classes="mono" FontSize="{StaticResource Font.Size.Body}" Text="{Binding Editor.KeyText}" TextWrapping="Wrap"
+                     IsVisible="{Binding !Editor.IsNewKey}" />
+          <StackPanel Spacing="4" IsVisible="{Binding Editor.IsNewKey}">
+            <TextBlock Classes="caption" Text="Key" />
+            <TextBox Classes="mono" Text="{Binding Editor.KeyText}" AutomationProperties.Name="New key" />
+          </StackPanel>
+          <Grid ColumnDefinitions="*,*,*,*" ColumnSpacing="8" Margin="0,4,0,0">
+            <StackPanel Grid.Column="0">
+              <TextBlock Classes="caption" Text="Size" />
+              <TextBlock Classes="mono" Text="{Binding Editor.SizeText}" />
+            </StackPanel>
+            <StackPanel Grid.Column="1">
+              <TextBlock Classes="caption" Text="Sequence" />
+              <TextBlock Classes="mono" Text="{Binding Editor.SequenceText}" />
+            </StackPanel>
+            <StackPanel Grid.Column="2">
+              <TextBlock Classes="caption" Text="Snapshot" />
+              <TextBlock Classes="mono" Text="{Binding Editor.SnapshotText}" TextTrimming="CharacterEllipsis" />
+            </StackPanel>
+            <StackPanel Grid.Column="3">
+              <TextBlock Classes="caption" Text="Encoding" />
+              <TextBlock Classes="mono" Text="{Binding Editor.EncodingText}" />
+            </StackPanel>
+          </Grid>
+        </StackPanel>
+
+        <!-- View tabs. -->
+        <Border DockPanel.Dock="Top" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1" Padding="6,0">
+          <Grid ColumnDefinitions="Auto,*,Auto">
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding !Editor.IsEditing}">
+              <RadioButton Theme="{StaticResource TabButton}" GroupName="ValueView" Content="Hex dump"
+                           IsChecked="{Binding Editor.View, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:ValueView.HexDump}}" />
+              <RadioButton Theme="{StaticResource TabButton}" GroupName="ValueView" Content="UTF-8"
+                           IsChecked="{Binding Editor.View, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:ValueView.Utf8}}" />
+              <RadioButton Theme="{StaticResource TabButton}" GroupName="ValueView" Content="JSON"
+                           IsChecked="{Binding Editor.View, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:ValueView.Json}}" />
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" IsVisible="{Binding Editor.IsEditing}">
+              <RadioButton Theme="{StaticResource TabButton}" GroupName="EditEncoding" Content="Edit as UTF-8"
+                           IsChecked="{Binding Editor.EditEncoding, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static encoding:ByteEncoding.Utf8}}" />
+              <RadioButton Theme="{StaticResource TabButton}" GroupName="EditEncoding" Content="Edit as hex"
+                           IsChecked="{Binding Editor.EditEncoding, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static encoding:ByteEncoding.Hex}}" />
+            </StackPanel>
+            <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0"
+                       Text="read-only until Edit" IsVisible="{Binding !Editor.IsEditing}" />
+            <TextBlock Grid.Column="2" Classes="caption" VerticalAlignment="Center" Margin="0,0,8,0"
+                       Text="bytes change only on Put" IsVisible="{Binding Editor.IsEditing}" />
+          </Grid>
+        </Border>
+
+        <!-- Value actions; write failures show here whether or not the value is being edited. -->
+        <Border DockPanel.Dock="Bottom" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,10">
+          <StackPanel Spacing="8">
+            <TextBlock Name="WriteError" Classes="error" TextWrapping="Wrap" Text="{Binding Editor.EditError}"
+                       IsVisible="{Binding Editor.EditError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <WrapPanel ItemSpacing="6" LineSpacing="8">
+                <WrapPanel.Styles>
+                  <Style Selector="Button">
+                    <Setter Property="Padding" Value="8,0" />
+                  </Style>
+                </WrapPanel.Styles>
+                <Button Content="Edit value" Command="{Binding Editor.EditCommand}" IsVisible="{Binding !Editor.IsEditing}" />
+                <Button Classes="quiet" Content="Cancel edit" Command="{Binding Editor.CancelEditCommand}" IsVisible="{Binding Editor.IsEditing}" />
+                <Button Content="Add put to batch" Command="{Binding Editor.AddPutToBatchCommand}" />
+                <Button Content="Add delete to batch" Command="{Binding Editor.AddDeleteToBatchCommand}" />
+              </WrapPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Top">
+                <Button Classes="danger" Content="Delete" Padding="8,0" Command="{Binding Editor.DeleteCommand}" ToolTip.Tip="Delete this key now" />
+                <Button Classes="primary" Content="Put now" Padding="10,0" Command="{Binding Editor.PutNowCommand}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Value content. -->
+        <Border Background="{DynamicResource Brush.Surface.Raised}" Padding="14,8">
+          <Panel>
+            <TextBlock Classes="caption" TextWrapping="Wrap" VerticalAlignment="Top"
+                       Text="Select a key to read its value at the chosen snapshot, or start a new key."
+                       IsVisible="{Binding !Editor.HasValue}" />
+
+            <!-- Hex dump. -->
+            <ScrollViewer Name="HexScroller" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Disabled">
+              <ScrollViewer.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Editor.HasValue" />
+                  <Binding Path="!Editor.IsEditing" />
+                  <Binding Path="Editor.View" Converter="{x:Static conv:EnumMatchConverter.Instance}" ConverterParameter="{x:Static vm:ValueView.HexDump}" />
+                </MultiBinding>
+              </ScrollViewer.IsVisible>
+              <DockPanel MinWidth="508">
+                <Grid DockPanel.Dock="Top" ColumnDefinitions="56,*,116" ColumnSpacing="10" Height="22">
+                  <TextBlock Classes="caption" Text="offset" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="monoDense tertiary" Text="00 01 02 03 04 05 06 07  08 09 0a 0b 0c 0d 0e 0f" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="caption" Text="ascii" VerticalAlignment="Center" />
+                </Grid>
+                <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                  <ItemsControl ItemsSource="{Binding Editor.HexLines}">
+                    <ItemsControl.ItemsPanel>
+                      <ItemsPanelTemplate>
+                        <VirtualizingStackPanel />
+                      </ItemsPanelTemplate>
+                    </ItemsControl.ItemsPanel>
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="encoding:HexDumpLine">
+                        <Grid ColumnDefinitions="56,*,116" ColumnSpacing="10" Height="20">
+                          <TextBlock Classes="monoDense tertiary" Text="{Binding Offset, StringFormat='{}{0:x8}'}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="1" Classes="monoDense" Text="{Binding Hex}" VerticalAlignment="Center" />
+                          <TextBlock Grid.Column="2" Classes="monoDense secondary" Text="{Binding Ascii}" VerticalAlignment="Center" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </ScrollViewer>
+              </DockPanel>
+            </ScrollViewer>
+
+            <!-- UTF-8 text. -->
+            <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+              <ScrollViewer.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Editor.HasValue" />
+                  <Binding Path="!Editor.IsEditing" />
+                  <Binding Path="Editor.View" Converter="{x:Static conv:EnumMatchConverter.Instance}" ConverterParameter="{x:Static vm:ValueView.Utf8}" />
+                </MultiBinding>
+              </ScrollViewer.IsVisible>
+              <SelectableTextBlock Classes="mono" Text="{Binding Editor.Utf8Text}" TextWrapping="Wrap" />
+            </ScrollViewer>
+
+            <!-- Formatted JSON. -->
+            <ScrollViewer>
+              <ScrollViewer.IsVisible>
+                <MultiBinding Converter="{x:Static BoolConverters.And}">
+                  <Binding Path="Editor.HasValue" />
+                  <Binding Path="!Editor.IsEditing" />
+                  <Binding Path="Editor.View" Converter="{x:Static conv:EnumMatchConverter.Instance}" ConverterParameter="{x:Static vm:ValueView.Json}" />
+                </MultiBinding>
+              </ScrollViewer.IsVisible>
+              <Panel>
+                <SelectableTextBlock Classes="mono" Text="{Binding Editor.JsonText}"
+                                     IsVisible="{Binding Editor.JsonText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+                <TextBlock Classes="caption" Text="The value is not a JSON document."
+                           IsVisible="{Binding Editor.JsonText, Converter={x:Static StringConverters.IsNullOrEmpty}}" />
+              </Panel>
+            </ScrollViewer>
+
+            <!-- Editing. -->
+            <DockPanel IsVisible="{Binding Editor.IsEditing}">
+              <TextBox Classes="mono multiline" Text="{Binding Editor.EditText}" AutomationProperties.Name="Value" />
+            </DockPanel>
+          </Panel>
+        </Border>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>

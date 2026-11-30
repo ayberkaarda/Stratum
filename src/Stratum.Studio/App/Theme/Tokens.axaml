@@ -1,0 +1,59 @@
+<!--
+  Typography, spacing and shape tokens of the Stratum Studio design system.
+  Sizes are device-independent pixels on a 4 px grid; the density is compact desktop.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <!-- Font families. Inter comes from Avalonia.Fonts.Inter; JetBrains Mono is bundled under Fonts/. -->
+  <FontFamily x:Key="Font.Family.Ui">fonts:Inter#Inter, Segoe UI, sans-serif</FontFamily>
+  <FontFamily x:Key="Font.Family.Mono">avares://Stratum.Studio/App/Theme/Fonts#JetBrains Mono, Cascadia Mono, Consolas, monospace</FontFamily>
+
+  <!-- Type scale: size / line height. Weights are applied by the text classes in Typography.axaml. -->
+  <x:Double x:Key="Font.Size.Display">28</x:Double>
+  <x:Double x:Key="Font.LineHeight.Display">34</x:Double>
+  <x:Double x:Key="Font.Size.Title">18</x:Double>
+  <x:Double x:Key="Font.LineHeight.Title">24</x:Double>
+  <x:Double x:Key="Font.Size.Subtitle">15</x:Double>
+  <x:Double x:Key="Font.LineHeight.Subtitle">20</x:Double>
+  <x:Double x:Key="Font.Size.Body">13</x:Double>
+  <x:Double x:Key="Font.LineHeight.Body">18</x:Double>
+  <x:Double x:Key="Font.Size.BodyStrong">13</x:Double>
+  <x:Double x:Key="Font.Size.Caption">12</x:Double>
+  <x:Double x:Key="Font.LineHeight.Caption">16</x:Double>
+  <x:Double x:Key="Font.Mono.Body">12</x:Double>
+  <x:Double x:Key="Font.LineHeight.Mono.Body">16</x:Double>
+  <x:Double x:Key="Font.Mono.Small">11.5</x:Double>
+  <x:Double x:Key="Font.LineHeight.Mono.Small">14</x:Double>
+  <!-- Dense mono for hex dumps: sixteen byte columns fit the docked value editor. -->
+  <x:Double x:Key="Font.Mono.Dense">11</x:Double>
+  <x:Double x:Key="Font.LineHeight.Mono.Dense">14</x:Double>
+
+  <!-- Spacing on the 4 px grid. -->
+  <x:Double x:Key="Space.1">4</x:Double>
+  <x:Double x:Key="Space.2">8</x:Double>
+  <x:Double x:Key="Space.3">12</x:Double>
+  <x:Double x:Key="Space.4">16</x:Double>
+  <x:Double x:Key="Space.5">20</x:Double>
+  <x:Double x:Key="Space.6">24</x:Double>
+  <x:Double x:Key="Space.7">28</x:Double>
+  <x:Double x:Key="Space.8">32</x:Double>
+
+  <!-- Shape. -->
+  <CornerRadius x:Key="Radius.Badge">3</CornerRadius>
+  <CornerRadius x:Key="Radius.Control">4</CornerRadius>
+  <CornerRadius x:Key="Radius.Panel">6</CornerRadius>
+
+  <!-- Fixed heights. -->
+  <x:Double x:Key="Height.Control">28</x:Double>
+  <x:Double x:Key="Height.Row">26</x:Double>
+  <x:Double x:Key="Height.Badge">20</x:Double>
+  <x:Double x:Key="Height.Tab">34</x:Double>
+
+  <!-- Shell frame. -->
+  <x:Double x:Key="Shell.TopBar">44</x:Double>
+  <x:Double x:Key="Shell.StatusBar">26</x:Double>
+  <x:Double x:Key="Shell.NavWidth">208</x:Double>
+  <x:Double x:Key="Shell.NavItem">30</x:Double>
+
+</ResourceDictionary>
