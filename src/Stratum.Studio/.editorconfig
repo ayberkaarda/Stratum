@@ -1,0 +1,4 @@
+# Studio code runs on the Avalonia UI thread: awaits in view models and UI services must resume on
+# the captured dispatcher context, so the library rule that requires ConfigureAwait(false) does not apply.
+[*.cs]
+dotnet_diagnostic.CA2007.severity = none

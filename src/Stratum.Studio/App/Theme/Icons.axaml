@@ -1,0 +1,29 @@
+<!--
+  Stroke icons on a 16 unit grid (14 for the chevron). They are drawn with the
+  StrokeIcon theme in Controls.axaml, which strokes the geometry in the current foreground.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+  <StreamGeometry x:Key="Icon.Connection">M2.5,3.8 A5.5,2 0 1 1 13.5,3.8 A5.5,2 0 1 1 2.5,3.8 Z M2.5,3.8 V12.2 C2.5,13.3 5,14.2 8,14.2 C11,14.2 13.5,13.3 13.5,12.2 V3.8 M2.5,8 C2.5,9.1 5,10 8,10 C11,10 13.5,9.1 13.5,8</StreamGeometry>
+  <StreamGeometry x:Key="Icon.KeyExplorer">M2.5,4 H13.5 M2.5,8 H13.5 M2.5,12 H9.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Snapshots">M2.5,8 A5.5,5.5 0 1 1 13.5,8 A5.5,5.5 0 1 1 2.5,8 Z M8,5 V8.2 L10.2,9.6</StreamGeometry>
+  <StreamGeometry x:Key="Icon.LsmTree">M2,3.5 H14 M2,8 H7.2 M8.8,8 H14 M2,12.5 H4.8 M6.6,12.5 H9.4 M11.2,12.5 H14</StreamGeometry>
+  <StreamGeometry x:Key="Icon.Metrics">M2,2.5 V13.5 H13.5 M4.5,10.5 L7.3,7.3 L9.7,9.3 L13.5,4.3</StreamGeometry>
+  <StreamGeometry x:Key="Icon.SstInspector">M4,1.8 H9.3 L12.2,4.7 V14.2 H4 Z M6,8 H10.2 M6,10.6 H10.2</StreamGeometry>
+  <StreamGeometry x:Key="Icon.WalInspector">M3,3 H13 A1,1 0 0 1 14,4 V12 A1,1 0 0 1 13,13 H3 A1,1 0 0 1 2,12 V4 A1,1 0 0 1 3,3 Z M5.5,3 V13 M9,3 V13</StreamGeometry>
+  <StreamGeometry x:Key="Icon.WorkloadLab">M6,1.8 H10 M6.6,1.8 V6.4 L3,12.6 C2.6,13.4 3.1,14.2 4,14.2 H12 C12.9,14.2 13.4,13.4 13,12.6 L9.4,6.4 V1.8</StreamGeometry>
+  <StreamGeometry x:Key="Icon.ChevronDown">M4,5.5 L7,8.5 L10,5.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.PageFirst">M3,3 V11 M10.5,3.5 L6.5,7 L10.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.PagePrevious">M8.5,3.5 L5,7 L8.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.PageNext">M5.5,3.5 L9,7 L5.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.PageLast">M11,3 V11 M3.5,3.5 L7.5,7 L3.5,10.5</StreamGeometry>
+  <StreamGeometry x:Key="Icon.ThemeLight">M5,8 A3,3 0 1 1 11,8 A3,3 0 1 1 5,8 Z M8,1.5 V3 M8,13 V14.5 M1.5,8 H3 M13,8 H14.5 M3.4,3.4 L4.5,4.5 M11.5,11.5 L12.6,12.6 M3.4,12.6 L4.5,11.5 M11.5,4.5 L12.6,3.4</StreamGeometry>
+  <StreamGeometry x:Key="Icon.ThemeDark">M13.2,9.6 A5.6,5.6 0 1 1 6.4,2.8 A4.4,4.4 0 0 0 13.2,9.6 Z</StreamGeometry>
+
+  <!-- Product mark: three strata of decreasing length, drawn filled in Accent with falling opacity. -->
+  <StreamGeometry x:Key="Logo.Stratum.Top">M2,2 H16 A1,1 0 0 1 17,3 V4 A1,1 0 0 1 16,5 H2 A1,1 0 0 1 1,4 V3 A1,1 0 0 1 2,2 Z</StreamGeometry>
+  <StreamGeometry x:Key="Logo.Stratum.Middle">M2,7.5 H11 A1,1 0 0 1 12,8.5 V9.5 A1,1 0 0 1 11,10.5 H2 A1,1 0 0 1 1,9.5 V8.5 A1,1 0 0 1 2,7.5 Z</StreamGeometry>
+  <StreamGeometry x:Key="Logo.Stratum.Bottom">M2,13 H6 A1,1 0 0 1 7,14 V15 A1,1 0 0 1 6,16 H2 A1,1 0 0 1 1,15 V14 A1,1 0 0 1 2,13 Z</StreamGeometry>
+
+</ResourceDictionary>

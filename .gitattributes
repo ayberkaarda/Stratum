@@ -2,6 +2,7 @@
 * text=auto eol=lf
 *.png binary
 *.ico binary
+*.ttf binary
 
 # Fuzz inputs are raw bytes and must never be normalized.
 fuzz/Stratum.Fuzz/Corpus/** binary

@@ -1,0 +1,24 @@
+<Application xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             x:Class="Stratum.Studio.App.StudioApp"
+             Name="Stratum Studio"
+             RequestedThemeVariant="Default">
+
+  <Application.Resources>
+    <ResourceDictionary>
+      <ResourceDictionary.MergedDictionaries>
+        <ResourceInclude Source="avares://Stratum.Studio/App/Theme/Colors.axaml" />
+        <ResourceInclude Source="avares://Stratum.Studio/App/Theme/Tokens.axaml" />
+        <ResourceInclude Source="avares://Stratum.Studio/App/Theme/Icons.axaml" />
+        <ResourceInclude Source="avares://Stratum.Studio/App/Theme/ControlThemes.axaml" />
+      </ResourceDictionary.MergedDictionaries>
+    </ResourceDictionary>
+  </Application.Resources>
+
+  <Application.Styles>
+    <!-- Fluent colours come from the System*Color aliases in Theme/Colors.axaml. -->
+    <FluentTheme DensityStyle="Compact" />
+    <StyleInclude Source="avares://Stratum.Studio/App/Theme/Styles.axaml" />
+  </Application.Styles>
+
+</Application>

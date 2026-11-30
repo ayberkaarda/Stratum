@@ -1,0 +1,303 @@
+<!--
+  Typography classes and surface styles of the Stratum Studio design system.
+  Text classes: display, title, subtitle, strong, caption, mono, monoSmall, secondary, tertiary.
+  Surface classes: Border.panel, Border.segmented, Border.tableHeader, Border.divider.
+-->
+<Styles xmlns="https://github.com/avaloniaui"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:controls="using:Stratum.Studio.Controls">
+
+  <!-- Base text settings for every top level. -->
+  <Style Selector="TopLevel">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+  </Style>
+
+  <Style Selector="TextBlock">
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Body}" />
+  </Style>
+
+  <!-- Type scale. -->
+  <Style Selector="TextBlock.display">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Display}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Display}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+    <Setter Property="LetterSpacing" Value="-0.56" />
+  </Style>
+  <Style Selector="TextBlock.title">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Title}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Title}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.subtitle">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Subtitle}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Subtitle}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.strong">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.BodyStrong}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Body}" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+  <Style Selector="TextBlock.caption">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Caption}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+  </Style>
+  <Style Selector="TextBlock.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Body}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Mono.Body}" />
+  </Style>
+  <Style Selector="TextBlock.monoSmall">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Small}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Mono.Small}" />
+  </Style>
+  <Style Selector="TextBlock.monoDense">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Dense}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Mono.Dense}" />
+  </Style>
+  <Style Selector="TextBlock.secondary">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+  <Style Selector="TextBlock.tertiary">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+  </Style>
+  <!-- Numbers in tables and meters are right-aligned; mono digits are tabular by construction. -->
+  <Style Selector="TextBlock.number">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Body}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Mono.Body}" />
+    <Setter Property="TextAlignment" Value="Right" />
+    <Setter Property="HorizontalAlignment" Value="Right" />
+  </Style>
+  <!-- Deleted keys: struck through in the Tombstone colour, always next to a Delete badge. -->
+  <Style Selector="TextBlock.tombstone">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.State.Tombstone}" />
+    <Setter Property="TextDecorations" Value="Strikethrough" />
+  </Style>
+
+  <!-- Surfaces. -->
+  <Style Selector="Border.panel">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Panel}" />
+    <Setter Property="ClipToBounds" Value="True" />
+  </Style>
+  <!-- In-window dialogs: the App surface veils the window, the card is a panel. -->
+  <Style Selector="Border.scrim">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.App}" />
+    <Setter Property="Opacity" Value="0.78" />
+  </Style>
+  <Style Selector="Border.dialog">
+    <Setter Property="Width" Value="440" />
+    <Setter Property="Padding" Value="20,18" />
+    <Setter Property="HorizontalAlignment" Value="Center" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+  </Style>
+  <Style Selector="Border.divider">
+    <Setter Property="Background" Value="{DynamicResource Brush.Border.Subtle}" />
+    <Setter Property="Width" Value="1" />
+  </Style>
+  <Style Selector="Border.segmented">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="Height" Value="{StaticResource Height.Control}" />
+    <Setter Property="ClipToBounds" Value="True" />
+    <Setter Property="HorizontalAlignment" Value="Left" />
+  </Style>
+  <Style Selector="Border.segmented RadioButton">
+    <Setter Property="Theme" Value="{StaticResource Segment}" />
+  </Style>
+  <Style Selector="Border.tableHeader">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+    <Setter Property="BorderThickness" Value="0,0,0,1" />
+    <Setter Property="Height" Value="{StaticResource Height.Control}" />
+  </Style>
+  <Style Selector="Border.tableHeader TextBlock">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Caption}" />
+    <Setter Property="FontWeight" Value="Medium" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Inputs: Fluent TextBox restyled to 28 px, Border.Strong outline, Accent focus, Corruption on error. -->
+  <Style Selector="TextBox">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Ui}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="SelectionBrush" Value="{DynamicResource Brush.Accent.Subtle}" />
+    <Setter Property="SelectionForegroundBrush" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="CaretBrush" Value="{DynamicResource Brush.Text.Primary}" />
+  </Style>
+  <Style Selector="TextBox.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Body}" />
+  </Style>
+  <Style Selector="TextBox.multiline">
+    <Setter Property="Padding" Value="8,6" />
+    <Setter Property="VerticalContentAlignment" Value="Top" />
+    <Setter Property="AcceptsReturn" Value="True" />
+    <Setter Property="TextWrapping" Value="Wrap" />
+  </Style>
+  <!-- The 28 px height sits on the outline, so validation messages extend the control below it. -->
+  <Style Selector="TextBox /template/ Border#PART_BorderElement">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Height" Value="{StaticResource Height.Control}" />
+  </Style>
+  <Style Selector="TextBox.multiline /template/ Border#PART_BorderElement">
+    <Setter Property="Height" Value="NaN" />
+    <Setter Property="MinHeight" Value="{StaticResource Height.Control}" />
+  </Style>
+  <Style Selector="TextBox:pointerover /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Tertiary}" />
+  </Style>
+  <Style Selector="TextBox:pointerover">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+  </Style>
+  <Style Selector="TextBox:focus /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="BorderThickness" Value="1" />
+  </Style>
+  <Style Selector="TextBox:focus">
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+  </Style>
+  <Style Selector="TextBox:error /template/ Border#PART_BorderElement">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.State.Corruption}" />
+  </Style>
+  <Style Selector="TextBox:disabled /template/ Border#PART_BorderElement">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Raised}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+  </Style>
+
+  <!-- Drop-down choices share the input outline. -->
+  <Style Selector="ComboBox">
+    <Setter Property="MinHeight" Value="0" />
+    <Setter Property="Height" Value="{StaticResource Height.Control}" />
+    <Setter Property="Padding" Value="8,0" />
+    <Setter Property="VerticalContentAlignment" Value="Center" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+  </Style>
+  <Style Selector="ComboBox.mono">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Body}" />
+  </Style>
+  <Style Selector="ComboBox:pointerover /template/ Border#Background">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Text.Tertiary}" />
+  </Style>
+  <Style Selector="ComboBox:focus-visible /template/ Border#Background">
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+  </Style>
+  <Style Selector="ComboBoxItem">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+  </Style>
+  <Style Selector="ComboBox.mono ComboBoxItem">
+    <Setter Property="FontFamily" Value="{DynamicResource Font.Family.Mono}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Mono.Body}" />
+  </Style>
+
+  <!-- Validation messages under inputs. -->
+  <Style Selector="DataValidationErrors">
+    <Setter Property="ErrorTemplate">
+      <DataTemplate x:DataType="x:Object">
+        <ItemsControl ItemsSource="{Binding}" Margin="0,4,0,0">
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="x:Object">
+              <TextBlock Text="{Binding}"
+                         FontFamily="{DynamicResource Font.Family.Ui}"
+                         FontSize="{StaticResource Font.Size.Caption}"
+                         LineHeight="{StaticResource Font.LineHeight.Caption}"
+                         Foreground="{DynamicResource Brush.State.Corruption}"
+                         TextWrapping="Wrap" />
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </DataTemplate>
+    </Setter>
+  </Style>
+
+  <!-- Flyouts and tooltips sit on Panel with a subtle outline. -->
+  <Style Selector="MenuFlyoutPresenter">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Subtle}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Panel}" />
+    <Setter Property="Padding" Value="4" />
+  </Style>
+  <Style Selector="MenuFlyoutPresenter MenuItem">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Body}" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+  </Style>
+  <Style Selector="ToolTip">
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+    <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+    <Setter Property="BorderThickness" Value="1" />
+    <Setter Property="CornerRadius" Value="{StaticResource Radius.Control}" />
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
+  </Style>
+
+  <!-- A changed option: 6 px Accent dot next to its name. -->
+  <Style Selector="Ellipse.modified">
+    <Setter Property="Width" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="Fill" Value="{DynamicResource Brush.Accent}" />
+    <Setter Property="VerticalAlignment" Value="Center" />
+  </Style>
+
+  <!-- Inline error message. -->
+  <Style Selector="TextBlock.error">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Caption}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.State.Corruption}" />
+  </Style>
+
+  <!-- Thin progress track, used while a close drains pending work. -->
+  <Style Selector="ProgressBar.drain">
+    <Setter Property="MinHeight" Value="4" />
+    <Setter Property="Height" Value="4" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Sunken}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
+  </Style>
+
+  <!-- Definition lists: caption terms, mono values. -->
+  <Style Selector="Grid.facts > TextBlock.term">
+    <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />
+    <Setter Property="LineHeight" Value="{StaticResource Font.LineHeight.Caption}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Tertiary}" />
+    <Setter Property="VerticalAlignment" Value="Top" />
+    <Setter Property="Margin" Value="0,1,0,0" />
+  </Style>
+
+  <!-- Stroke icons inherit the foreground of their container. -->
+  <Style Selector="controls|StrokeIcon">
+    <Setter Property="Width" Value="16" />
+    <Setter Property="Height" Value="16" />
+  </Style>
+
+</Styles>

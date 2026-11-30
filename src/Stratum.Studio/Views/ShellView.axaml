@@ -1,0 +1,238 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:app="using:Stratum.Studio.App"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             x:Class="Stratum.Studio.Views.ShellView"
+             x:DataType="shell:ShellViewModel"
+             Background="{DynamicResource Brush.Surface.App}">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Panel>
+    <Grid Name="ShellContent" RowDefinitions="Auto,*,Auto" ColumnDefinitions="Auto,*"
+          IsEnabled="{Binding !PendingWork.ConfirmationPending}">
+
+      <!-- Top bar: product mark, database selector and session state, running jobs, stall state, actions. -->
+      <Border Grid.Row="0" Grid.ColumnSpan="2"
+              Height="{StaticResource Shell.TopBar}"
+              Background="{DynamicResource Brush.Surface.Panel}"
+              BorderBrush="{DynamicResource Brush.Border.Subtle}"
+              BorderThickness="0,0,0,1"
+              Padding="14,0,12,0">
+        <Grid ColumnDefinitions="Auto,*,Auto">
+          <StackPanel Grid.Column="0" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <Canvas Width="18" Height="18" VerticalAlignment="Center">
+              <Path Data="{StaticResource Logo.Stratum.Top}" Fill="{DynamicResource Brush.Accent}" />
+              <Path Data="{StaticResource Logo.Stratum.Middle}" Fill="{DynamicResource Brush.Accent}" Opacity="0.7" />
+              <Path Data="{StaticResource Logo.Stratum.Bottom}" Fill="{DynamicResource Brush.Accent}" Opacity="0.45" />
+            </Canvas>
+            <TextBlock Text="Stratum Studio" FontWeight="SemiBold" LetterSpacing="-0.13" VerticalAlignment="Center" />
+            <Border Classes="divider" Height="20" Margin="4,0" />
+
+            <Button Name="DatabaseSelector"
+                    Classes="quiet"
+                    Padding="8,0"
+                    Foreground="{DynamicResource Brush.Text.Primary}"
+                    IsVisible="{Binding HasSession}"
+                    ToolTip.Tip="Switch database">
+              <StackPanel Orientation="Horizontal" Spacing="6">
+                <TextBlock Text="{Binding DatabaseName}" FontWeight="SemiBold" VerticalAlignment="Center" />
+                <TextBlock Classes="mono tertiary" Text="{Binding DatabasePath}" VerticalAlignment="Center"
+                           MaxWidth="260" TextTrimming="PrefixCharacterEllipsis" ToolTip.Tip="{Binding DatabasePath}" />
+                <controls:StrokeIcon Data="{StaticResource Icon.ChevronDown}" GridSize="14" Width="14" Height="14" VerticalAlignment="Center" />
+              </StackPanel>
+              <Button.Flyout>
+                <MenuFlyout Placement="BottomEdgeAlignedLeft" ItemsSource="{Binding DatabaseMenu}">
+                  <MenuFlyout.ItemContainerTheme>
+                    <ControlTheme TargetType="MenuItem" BasedOn="{StaticResource {x:Type MenuItem}}" x:DataType="shell:DatabaseMenuEntry">
+                      <Setter Property="Command" Value="{Binding Command}" />
+                    </ControlTheme>
+                  </MenuFlyout.ItemContainerTheme>
+                  <MenuFlyout.ItemTemplate>
+                    <DataTemplate x:DataType="shell:DatabaseMenuEntry">
+                      <StackPanel Spacing="2" Margin="0,2">
+                        <TextBlock Text="{Binding Title}" FontWeight="Medium" />
+                        <TextBlock Classes="monoSmall tertiary" Text="{Binding Detail}" />
+                      </StackPanel>
+                    </DataTemplate>
+                  </MenuFlyout.ItemTemplate>
+                </MenuFlyout>
+              </Button.Flyout>
+            </Button>
+
+            <TextBlock Classes="tertiary"
+                       Text="{Binding NoSessionText}"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding !HasSession}" />
+
+            <ContentControl Content="{Binding SessionBadge}" VerticalAlignment="Center" />
+          </StackPanel>
+
+          <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+            <ItemsControl ItemsSource="{Binding JobBadges}" VerticalAlignment="Center">
+              <ItemsControl.ItemsPanel>
+                <ItemsPanelTemplate>
+                  <StackPanel Orientation="Horizontal" Spacing="10" />
+                </ItemsPanelTemplate>
+              </ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="shell:BadgeViewModel">
+                  <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+
+            <ContentControl Content="{Binding StallBadge}" VerticalAlignment="Center" />
+
+            <TextBlock Classes="mono secondary"
+                       Text="{Binding SequenceText}"
+                       Margin="6,0,0,0"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding SequenceText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+            <Button Content="Close database"
+                    Command="{Binding CloseDatabaseCommand}"
+                    IsVisible="{Binding HasSession}" />
+
+            <TextBlock Classes="caption"
+                       Text="File inspectors work without a session"
+                       VerticalAlignment="Center"
+                       IsVisible="{Binding !HasSession}" />
+
+            <Button Name="ThemeToggle"
+                    Classes="quiet icon"
+                    Command="{Binding ToggleThemeCommand}"
+                    ToolTip.Tip="{Binding ThemeToggleText}"
+                    AutomationProperties.Name="{Binding ThemeToggleText}">
+              <Panel>
+                <controls:StrokeIcon Data="{StaticResource Icon.ThemeDark}" IsVisible="{Binding !IsDarkTheme}" />
+                <controls:StrokeIcon Data="{StaticResource Icon.ThemeLight}" IsVisible="{Binding IsDarkTheme}" />
+              </Panel>
+            </Button>
+          </StackPanel>
+        </Grid>
+      </Border>
+
+      <!-- Navigation pane. -->
+      <Border Grid.Row="1" Grid.Column="0"
+              Width="{StaticResource Shell.NavWidth}"
+              Background="{DynamicResource Brush.Surface.Raised}"
+              BorderBrush="{DynamicResource Brush.Border.Subtle}"
+              BorderThickness="0,0,1,0"
+              Padding="8,6">
+        <ItemsControl Name="Navigation" ItemsSource="{Binding NavigationGroups}">
+          <ItemsControl.ItemsPanel>
+            <ItemsPanelTemplate>
+              <StackPanel Spacing="2" />
+            </ItemsPanelTemplate>
+          </ItemsControl.ItemsPanel>
+          <ItemsControl.ItemTemplate>
+            <DataTemplate x:DataType="shell:NavigationGroupViewModel">
+              <StackPanel>
+                <TextBlock Classes="caption" Text="{Binding Title}" LineHeight="18" Margin="10,12,10,6" />
+                <ItemsControl ItemsSource="{Binding Items}">
+                  <ItemsControl.ItemsPanel>
+                    <ItemsPanelTemplate>
+                      <StackPanel Spacing="2" />
+                    </ItemsPanelTemplate>
+                  </ItemsControl.ItemsPanel>
+                  <ItemsControl.ItemTemplate>
+                    <DataTemplate x:DataType="shell:NavigationItemViewModel">
+                      <Button Theme="{StaticResource NavigationEntry}"
+                              Classes.current="{Binding IsCurrent}"
+                              Command="{Binding NavigateCommand}"
+                              AutomationProperties.Name="{Binding Title}">
+                        <StackPanel Orientation="Horizontal" Spacing="10">
+                          <controls:StrokeIcon Data="{Binding IconResourceKey, Converter={x:Static app:IconResourceConverter.Instance}}"
+                                               VerticalAlignment="Center" />
+                          <TextBlock Text="{Binding Title}" VerticalAlignment="Center" />
+                        </StackPanel>
+                      </Button>
+                    </DataTemplate>
+                  </ItemsControl.ItemTemplate>
+                </ItemsControl>
+              </StackPanel>
+            </DataTemplate>
+          </ItemsControl.ItemTemplate>
+        </ItemsControl>
+      </Border>
+
+      <!-- Current section, rendered through the section data templates. -->
+      <ContentControl Name="PageHost"
+                      Grid.Row="1" Grid.Column="1"
+                      Margin="12"
+                      Content="{Binding CurrentPage}"
+                      HorizontalContentAlignment="Stretch"
+                      VerticalContentAlignment="Stretch" />
+
+      <!-- Status bar. -->
+      <Border Grid.Row="2" Grid.ColumnSpan="2"
+              Height="{StaticResource Shell.StatusBar}"
+              Background="{DynamicResource Brush.Surface.Panel}"
+              BorderBrush="{DynamicResource Brush.Border.Subtle}"
+              BorderThickness="0,1,0,0"
+              Padding="12,0">
+        <DockPanel>
+          <TextBlock DockPanel.Dock="Right"
+                     Classes="monoSmall tertiary"
+                     Text="{Binding StatusTrailer}"
+                     Margin="18,0,0,0"
+                     VerticalAlignment="Center" />
+          <ItemsControl Name="StatusSegments" ItemsSource="{Binding StatusSegments}" VerticalAlignment="Center" ClipToBounds="True">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Orientation="Horizontal" Spacing="18" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="shell:StatusSegment">
+                <TextBlock Classes="monoSmall tertiary" VerticalAlignment="Center">
+                  <Run Text="{Binding Label}" /><Run Text="{Binding Value}" FontWeight="Medium" Foreground="{DynamicResource Brush.Text.Primary}" /><Run Text="{Binding Suffix}" />
+                </TextBlock>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </DockPanel>
+      </Border>
+
+    </Grid>
+
+    <!-- Pending batch confirmation: asked before closing, reopening or quitting would drop the batch.
+         The shell behind it is disabled, focus moves into it and Tab cycles inside. -->
+    <Panel Name="PendingBatchDialog"
+           IsVisible="{Binding PendingWork.ConfirmationPending}"
+           controls:OverlayFocus.IsModal="True"
+           KeyboardNavigation.TabNavigation="Cycle">
+      <Border Classes="scrim" />
+      <Border Classes="panel dialog">
+        <StackPanel Spacing="12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <TextBlock Classes="subtitle" Text="Pending batch" VerticalAlignment="Center" />
+            <controls:StateBadge Kind="Neutral" Text="not applied" />
+          </StackPanel>
+          <TextBlock Text="{Binding PendingWork.Message}" TextWrapping="Wrap" />
+          <TextBlock Classes="caption" TextWrapping="Wrap"
+                     Text="The key explorer holds operations that were never written. Apply them as one atomic batch, discard them, or keep the batch and go back." />
+          <StackPanel Name="ApplyProgress" Spacing="6" IsVisible="{Binding PendingWork.IsApplying}">
+            <TextBlock Classes="caption" Text="Applying the batch…" />
+            <ProgressBar Classes="drain" IsIndeterminate="True" />
+          </StackPanel>
+          <TextBlock Name="ApplyError" Classes="error" TextWrapping="Wrap"
+                     Text="{Binding PendingWork.ApplyError}"
+                     IsVisible="{Binding PendingWork.ApplyError, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="8" Margin="0,4,0,0">
+            <Button Classes="danger" Content="Discard batch" Command="{Binding PendingWork.DiscardCommand}" />
+            <Button Grid.Column="2" Content="Keep batch" Command="{Binding PendingWork.KeepCommand}" IsCancel="True"
+                    controls:OverlayFocus.IsInitialFocus="True" />
+            <Button Grid.Column="3" Classes="primary" Content="{Binding PendingWork.ApplyLabel}" Command="{Binding PendingWork.ApplyCommand}" />
+          </Grid>
+        </StackPanel>
+      </Border>
+    </Panel>
+  </Panel>
+</UserControl>

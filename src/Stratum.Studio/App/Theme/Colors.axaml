@@ -1,0 +1,200 @@
+<!--
+  Colour tokens of the Stratum Studio design system, the only place colour values are written.
+  Each theme dictionary defines Color.* values and the Brush.* brushes built from them under the same
+  keys in Light and Dark, so views reference {DynamicResource Brush.*} and follow the active theme
+  variant. State brushes are reserved for engine states and always travel with a label, a dash or a
+  hatch. The Fluent system colour keys are aliases of the tokens, so Fluent-styled controls follow them.
+-->
+<ResourceDictionary xmlns="https://github.com/avaloniaui"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+  <ResourceDictionary.ThemeDictionaries>
+    <ResourceDictionary x:Key="Light">
+      <!-- Window background behind panels -->
+      <Color x:Key="Color.Surface.App">#ECEEF0</Color>
+      <SolidColorBrush x:Key="Brush.Surface.App" Color="{StaticResource Color.Surface.App}" />
+      <!-- Panels, tables, editors -->
+      <Color x:Key="Color.Surface.Panel">#FFFFFF</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Panel" Color="{StaticResource Color.Surface.Panel}" />
+      <!-- Navigation, table headers, tracks -->
+      <Color x:Key="Color.Surface.Raised">#F6F7F8</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Raised" Color="{StaticResource Color.Surface.Raised}" />
+      <!-- Meters, wells, empty bars -->
+      <Color x:Key="Color.Surface.Sunken">#E4E7EA</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Sunken" Color="{StaticResource Color.Surface.Sunken}" />
+      <!-- Dividers and row lines -->
+      <Color x:Key="Color.Border.Subtle">#D6DADF</Color>
+      <SolidColorBrush x:Key="Brush.Border.Subtle" Color="{StaticResource Color.Border.Subtle}" />
+      <!-- Control borders -->
+      <Color x:Key="Color.Border.Strong">#AEB5BD</Color>
+      <SolidColorBrush x:Key="Brush.Border.Strong" Color="{StaticResource Color.Border.Strong}" />
+      <!-- Values, keys, titles -->
+      <Color x:Key="Color.Text.Primary">#14171A</Color>
+      <SolidColorBrush x:Key="Brush.Text.Primary" Color="{StaticResource Color.Text.Primary}" />
+      <!-- Supporting values -->
+      <Color x:Key="Color.Text.Secondary">#454E58</Color>
+      <SolidColorBrush x:Key="Brush.Text.Secondary" Color="{StaticResource Color.Text.Secondary}" />
+      <!-- Labels and axes, 4.5:1 on App -->
+      <Color x:Key="Color.Text.Tertiary">#5F6872</Color>
+      <SolidColorBrush x:Key="Brush.Text.Tertiary" Color="{StaticResource Color.Text.Tertiary}" />
+      <!-- Selection, focus, primary action -->
+      <Color x:Key="Color.Accent">#2450C8</Color>
+      <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+      <!-- Selected row, active navigation -->
+      <Color x:Key="Color.Accent.Subtle">#E3E9FA</Color>
+      <SolidColorBrush x:Key="Brush.Accent.Subtle" Color="{StaticResource Color.Accent.Subtle}" />
+      <!-- Text on Accent -->
+      <Color x:Key="Color.Accent.Foreground">#FFFFFF</Color>
+      <SolidColorBrush x:Key="Brush.Accent.Foreground" Color="{StaticResource Color.Accent.Foreground}" />
+      <!-- File block body -->
+      <Color x:Key="Color.Lsm.File">#E4E7EA</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.File" Color="{StaticResource Color.Lsm.File}" />
+      <!-- File block outline -->
+      <Color x:Key="Color.Lsm.FileEdge">#B9C0C8</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.FileEdge" Color="{StaticResource Color.Lsm.FileEdge}" />
+      <!-- Bytes gauge inside a block -->
+      <Color x:Key="Color.Lsm.FileFill">#A3ADB8</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.FileFill" Color="{StaticResource Color.Lsm.FileFill}" />
+      <!-- Chart gridlines -->
+      <Color x:Key="Color.Chart.Grid">#E4E7EA</Color>
+      <SolidColorBrush x:Key="Brush.Chart.Grid" Color="{StaticResource Color.Chart.Grid}" />
+      <!-- Flush jobs, immutable MemTables, flush outputs -->
+      <Color x:Key="Color.State.Flush">#0B7A72</Color>
+      <SolidColorBrush x:Key="Brush.State.Flush" Color="{StaticResource Color.State.Flush}" />
+      <Color x:Key="Color.State.Flush.Subtle">#DCF1EE</Color>
+      <SolidColorBrush x:Key="Brush.State.Flush.Subtle" Color="{StaticResource Color.State.Flush.Subtle}" />
+      <!-- Compaction jobs, their inputs and outputs -->
+      <Color x:Key="Color.State.Compaction">#6E3CC4</Color>
+      <SolidColorBrush x:Key="Brush.State.Compaction" Color="{StaticResource Color.State.Compaction}" />
+      <Color x:Key="Color.State.Compaction.Subtle">#EDE5FA</Color>
+      <SolidColorBrush x:Key="Brush.State.Compaction.Subtle" Color="{StaticResource Color.State.Compaction.Subtle}" />
+      <!-- StallState.Slowdown, warnings, torn tail -->
+      <Color x:Key="Color.State.Slowdown">#8F5C06</Color>
+      <SolidColorBrush x:Key="Brush.State.Slowdown" Color="{StaticResource Color.State.Slowdown}" />
+      <Color x:Key="Color.State.Slowdown.Subtle">#FAEFD8</Color>
+      <SolidColorBrush x:Key="Brush.State.Slowdown.Subtle" Color="{StaticResource Color.State.Slowdown.Subtle}" />
+      <!-- StallState.Stopped: writes blocked -->
+      <Color x:Key="Color.State.Stopped">#B5410D</Color>
+      <SolidColorBrush x:Key="Brush.State.Stopped" Color="{StaticResource Color.State.Stopped}" />
+      <Color x:Key="Color.State.Stopped.Subtle">#FBE4D8</Color>
+      <SolidColorBrush x:Key="Brush.State.Stopped.Subtle" Color="{StaticResource Color.State.Stopped.Subtle}" />
+      <!-- EntryType.Delete, tombstone density -->
+      <Color x:Key="Color.State.Tombstone">#5C6470</Color>
+      <SolidColorBrush x:Key="Brush.State.Tombstone" Color="{StaticResource Color.State.Tombstone}" />
+      <Color x:Key="Color.State.Tombstone.Subtle">#E6E9EC</Color>
+      <SolidColorBrush x:Key="Brush.State.Tombstone.Subtle" Color="{StaticResource Color.State.Tombstone.Subtle}" />
+      <!-- Invalid checksum, errors, background failure -->
+      <Color x:Key="Color.State.Corruption">#B8182F</Color>
+      <SolidColorBrush x:Key="Brush.State.Corruption" Color="{StaticResource Color.State.Corruption}" />
+      <Color x:Key="Color.State.Corruption.Subtle">#FADCE1</Color>
+      <SolidColorBrush x:Key="Brush.State.Corruption.Subtle" Color="{StaticResource Color.State.Corruption.Subtle}" />
+      <!-- ChecksumStatus.Valid, verify passed, open -->
+      <Color x:Key="Color.State.Valid">#21734A</Color>
+      <SolidColorBrush x:Key="Brush.State.Valid" Color="{StaticResource Color.State.Valid}" />
+      <Color x:Key="Color.State.Valid.Subtle">#DDF0E4</Color>
+      <SolidColorBrush x:Key="Brush.State.Valid.Subtle" Color="{StaticResource Color.State.Valid.Subtle}" />
+      <!-- Destructive actions (delete, release, discard). An action colour of its own, independent of the
+           engine state colours; the design draws it in the same red family. -->
+      <Color x:Key="Color.Action.Destructive">#B3202F</Color>
+      <SolidColorBrush x:Key="Brush.Action.Destructive" Color="{StaticResource Color.Action.Destructive}" />
+      <!-- Fluent controls without a Studio theme (scroll bars, check boxes, menus) read these keys. -->
+      <StaticResource x:Key="SystemAccentColor" ResourceKey="Color.Accent" />
+      <StaticResource x:Key="SystemRegionColor" ResourceKey="Color.Surface.App" />
+      <StaticResource x:Key="SystemBaseHighColor" ResourceKey="Color.Text.Primary" />
+      <StaticResource x:Key="SystemErrorTextColor" ResourceKey="Color.State.Corruption" />
+    </ResourceDictionary>
+    <ResourceDictionary x:Key="Dark">
+      <!-- Window background behind panels -->
+      <Color x:Key="Color.Surface.App">#0E1114</Color>
+      <SolidColorBrush x:Key="Brush.Surface.App" Color="{StaticResource Color.Surface.App}" />
+      <!-- Panels, tables, editors -->
+      <Color x:Key="Color.Surface.Panel">#15191D</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Panel" Color="{StaticResource Color.Surface.Panel}" />
+      <!-- Navigation, table headers, tracks -->
+      <Color x:Key="Color.Surface.Raised">#1B2025</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Raised" Color="{StaticResource Color.Surface.Raised}" />
+      <!-- Meters, wells, empty bars -->
+      <Color x:Key="Color.Surface.Sunken">#0B0D10</Color>
+      <SolidColorBrush x:Key="Brush.Surface.Sunken" Color="{StaticResource Color.Surface.Sunken}" />
+      <!-- Dividers and row lines -->
+      <Color x:Key="Color.Border.Subtle">#262C33</Color>
+      <SolidColorBrush x:Key="Brush.Border.Subtle" Color="{StaticResource Color.Border.Subtle}" />
+      <!-- Control borders -->
+      <Color x:Key="Color.Border.Strong">#3B434C</Color>
+      <SolidColorBrush x:Key="Brush.Border.Strong" Color="{StaticResource Color.Border.Strong}" />
+      <!-- Values, keys, titles -->
+      <Color x:Key="Color.Text.Primary">#E4E7EA</Color>
+      <SolidColorBrush x:Key="Brush.Text.Primary" Color="{StaticResource Color.Text.Primary}" />
+      <!-- Supporting values -->
+      <Color x:Key="Color.Text.Secondary">#A9B1BA</Color>
+      <SolidColorBrush x:Key="Brush.Text.Secondary" Color="{StaticResource Color.Text.Secondary}" />
+      <!-- Labels and axes, 4.5:1 on App -->
+      <Color x:Key="Color.Text.Tertiary">#838D97</Color>
+      <SolidColorBrush x:Key="Brush.Text.Tertiary" Color="{StaticResource Color.Text.Tertiary}" />
+      <!-- Selection, focus, primary action -->
+      <Color x:Key="Color.Accent">#7C9DFF</Color>
+      <SolidColorBrush x:Key="Brush.Accent" Color="{StaticResource Color.Accent}" />
+      <!-- Selected row, active navigation -->
+      <Color x:Key="Color.Accent.Subtle">#1D2747</Color>
+      <SolidColorBrush x:Key="Brush.Accent.Subtle" Color="{StaticResource Color.Accent.Subtle}" />
+      <!-- Text on Accent -->
+      <Color x:Key="Color.Accent.Foreground">#0A0F1F</Color>
+      <SolidColorBrush x:Key="Brush.Accent.Foreground" Color="{StaticResource Color.Accent.Foreground}" />
+      <!-- File block body -->
+      <Color x:Key="Color.Lsm.File">#1F252B</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.File" Color="{StaticResource Color.Lsm.File}" />
+      <!-- File block outline -->
+      <Color x:Key="Color.Lsm.FileEdge">#38414A</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.FileEdge" Color="{StaticResource Color.Lsm.FileEdge}" />
+      <!-- Bytes gauge inside a block -->
+      <Color x:Key="Color.Lsm.FileFill">#4D5864</Color>
+      <SolidColorBrush x:Key="Brush.Lsm.FileFill" Color="{StaticResource Color.Lsm.FileFill}" />
+      <!-- Chart gridlines -->
+      <Color x:Key="Color.Chart.Grid">#21272D</Color>
+      <SolidColorBrush x:Key="Brush.Chart.Grid" Color="{StaticResource Color.Chart.Grid}" />
+      <!-- Flush jobs, immutable MemTables, flush outputs -->
+      <Color x:Key="Color.State.Flush">#3EC3B5</Color>
+      <SolidColorBrush x:Key="Brush.State.Flush" Color="{StaticResource Color.State.Flush}" />
+      <Color x:Key="Color.State.Flush.Subtle">#10302C</Color>
+      <SolidColorBrush x:Key="Brush.State.Flush.Subtle" Color="{StaticResource Color.State.Flush.Subtle}" />
+      <!-- Compaction jobs, their inputs and outputs -->
+      <Color x:Key="Color.State.Compaction">#B595FF</Color>
+      <SolidColorBrush x:Key="Brush.State.Compaction" Color="{StaticResource Color.State.Compaction}" />
+      <Color x:Key="Color.State.Compaction.Subtle">#271E40</Color>
+      <SolidColorBrush x:Key="Brush.State.Compaction.Subtle" Color="{StaticResource Color.State.Compaction.Subtle}" />
+      <!-- StallState.Slowdown, warnings, torn tail -->
+      <Color x:Key="Color.State.Slowdown">#E8B04C</Color>
+      <SolidColorBrush x:Key="Brush.State.Slowdown" Color="{StaticResource Color.State.Slowdown}" />
+      <Color x:Key="Color.State.Slowdown.Subtle">#30260F</Color>
+      <SolidColorBrush x:Key="Brush.State.Slowdown.Subtle" Color="{StaticResource Color.State.Slowdown.Subtle}" />
+      <!-- StallState.Stopped: writes blocked -->
+      <Color x:Key="Color.State.Stopped">#FF8B5A</Color>
+      <SolidColorBrush x:Key="Brush.State.Stopped" Color="{StaticResource Color.State.Stopped}" />
+      <Color x:Key="Color.State.Stopped.Subtle">#36190E</Color>
+      <SolidColorBrush x:Key="Brush.State.Stopped.Subtle" Color="{StaticResource Color.State.Stopped.Subtle}" />
+      <!-- EntryType.Delete, tombstone density -->
+      <Color x:Key="Color.State.Tombstone">#8F98A4</Color>
+      <SolidColorBrush x:Key="Brush.State.Tombstone" Color="{StaticResource Color.State.Tombstone}" />
+      <Color x:Key="Color.State.Tombstone.Subtle">#22272D</Color>
+      <SolidColorBrush x:Key="Brush.State.Tombstone.Subtle" Color="{StaticResource Color.State.Tombstone.Subtle}" />
+      <!-- Invalid checksum, errors, background failure -->
+      <Color x:Key="Color.State.Corruption">#FF6D83</Color>
+      <SolidColorBrush x:Key="Brush.State.Corruption" Color="{StaticResource Color.State.Corruption}" />
+      <Color x:Key="Color.State.Corruption.Subtle">#3B141C</Color>
+      <SolidColorBrush x:Key="Brush.State.Corruption.Subtle" Color="{StaticResource Color.State.Corruption.Subtle}" />
+      <!-- ChecksumStatus.Valid, verify passed, open -->
+      <Color x:Key="Color.State.Valid">#5ACF8E</Color>
+      <SolidColorBrush x:Key="Brush.State.Valid" Color="{StaticResource Color.State.Valid}" />
+      <Color x:Key="Color.State.Valid.Subtle">#13291D</Color>
+      <SolidColorBrush x:Key="Brush.State.Valid.Subtle" Color="{StaticResource Color.State.Valid.Subtle}" />
+      <!-- Destructive actions (delete, release, discard). An action colour of its own, independent of the
+           engine state colours; the design draws it in the same red family. -->
+      <Color x:Key="Color.Action.Destructive">#FF7487</Color>
+      <SolidColorBrush x:Key="Brush.Action.Destructive" Color="{StaticResource Color.Action.Destructive}" />
+      <!-- Fluent controls without a Studio theme (scroll bars, check boxes, menus) read these keys. -->
+      <StaticResource x:Key="SystemAccentColor" ResourceKey="Color.Accent" />
+      <StaticResource x:Key="SystemRegionColor" ResourceKey="Color.Surface.App" />
+      <StaticResource x:Key="SystemBaseHighColor" ResourceKey="Color.Text.Primary" />
+      <StaticResource x:Key="SystemErrorTextColor" ResourceKey="Color.State.Corruption" />
+    </ResourceDictionary>
+  </ResourceDictionary.ThemeDictionaries>
+</ResourceDictionary>

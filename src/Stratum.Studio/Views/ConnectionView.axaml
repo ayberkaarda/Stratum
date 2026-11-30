@@ -1,0 +1,193 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:sessions="using:Stratum.Studio.Services.Sessions"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Connection"
+             x:Class="Stratum.Studio.Views.ConnectionView"
+             x:DataType="vm:ConnectionViewModel">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="0.55*" MinWidth="320" MaxWidth="400" />
+      <ColumnDefinition Width="*" MinWidth="560" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Recent databases. -->
+    <Border Grid.Column="0" Classes="panel">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,14,14,10">
+          <TextBlock Classes="title" Text="Recent databases" />
+          <TextBlock Grid.Column="1" Classes="caption" Text="{Binding RecentCaption}" VerticalAlignment="Bottom" Margin="8,0,0,2" />
+        </Grid>
+        <Border DockPanel.Dock="Bottom"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0"
+                Padding="14,12">
+          <StackPanel Orientation="Horizontal" Spacing="8">
+            <Button Content="Browse folder…" Command="{Binding BrowseCommand}" />
+            <Button Classes="quiet" Content="Remove from list"
+                    Command="{Binding RemoveRecentCommand}"
+                    CommandParameter="{Binding SelectedRecent}"
+                    IsEnabled="{Binding SelectedRecent, Converter={x:Static ObjectConverters.IsNotNull}}" />
+          </StackPanel>
+        </Border>
+        <Panel>
+          <ListBox Name="RecentList"
+                   ItemsSource="{Binding RecentDatabases}"
+                   SelectedItem="{Binding SelectedRecent}"
+                   ItemContainerTheme="{StaticResource RecentRow}"
+                   Background="Transparent"
+                   BorderThickness="0"
+                   Padding="0">
+            <ListBox.ItemTemplate>
+              <DataTemplate x:DataType="vm:RecentDatabaseItemViewModel">
+                <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="10" RowSpacing="3">
+                  <TextBlock Text="{Binding Name}" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                  <TextBlock Grid.Column="1" Classes="mono secondary" Text="{Binding SizeText}" HorizontalAlignment="Right" />
+                  <TextBlock Grid.Row="1" Classes="mono tertiary" Text="{Binding DirectoryPath}" TextTrimming="PrefixCharacterEllipsis"
+                             ToolTip.Tip="{Binding DirectoryPath}" />
+                  <TextBlock Grid.Row="1" Grid.Column="1" Classes="caption" Text="{Binding LastUsedText}" HorizontalAlignment="Right" />
+                  <controls:StateBadge Grid.Row="2" Grid.ColumnSpan="2" Margin="0,3,0,0"
+                                       Text="{Binding State.Text}" Kind="{Binding State.Kind}" />
+                </Grid>
+              </DataTemplate>
+            </ListBox.ItemTemplate>
+          </ListBox>
+          <TextBlock Classes="caption"
+                     Margin="14,12"
+                     TextWrapping="Wrap"
+                     Text="No recent databases. Open or create one; it is remembered for this user."
+                     IsVisible="{Binding !RecentDatabases.Count}" />
+        </Panel>
+      </DockPanel>
+    </Border>
+
+    <!-- Open or create. -->
+    <Border Grid.Column="1" Classes="panel">
+      <DockPanel>
+        <Border DockPanel.Dock="Top"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1"
+                Padding="16,14,16,12">
+          <StackPanel Spacing="10">
+            <StackPanel Orientation="Horizontal" Spacing="12">
+              <TextBlock Classes="title" Text="Open database" VerticalAlignment="Center" />
+              <Border Classes="segmented">
+                <StackPanel Orientation="Horizontal">
+                  <RadioButton GroupName="OpenMode" Content="Open existing"
+                               IsChecked="{Binding Mode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static sessions:OpenMode.OpenExisting}}" />
+                  <RadioButton GroupName="OpenMode" Content="Create new"
+                               IsChecked="{Binding Mode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static sessions:OpenMode.CreateNew}}" />
+                </StackPanel>
+              </Border>
+            </StackPanel>
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8">
+              <StackPanel Spacing="4">
+                <TextBlock Classes="caption" Text="Directory" />
+                <TextBox Name="DirectoryInput" Classes="mono" Text="{Binding DirectoryPath}" />
+              </StackPanel>
+              <Button Grid.Column="1" Content="Browse…" Command="{Binding BrowseCommand}" VerticalAlignment="Bottom" />
+            </Grid>
+            <WrapPanel ItemSpacing="18" LineSpacing="6">
+              <TextBlock Classes="caption" Text="Reading directory…" IsVisible="{Binding IsProbing}" VerticalAlignment="Center" />
+              <TextBlock Classes="caption" Text="{Binding ProbeSummary}" VerticalAlignment="Center"
+                         IsVisible="{Binding ProbeSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <TextBlock Classes="caption" Text="{Binding WalSummary}" VerticalAlignment="Center"
+                         IsVisible="{Binding WalSummary, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+              <ContentControl Content="{Binding ProbeBadge}" VerticalAlignment="Center" />
+            </WrapPanel>
+          </StackPanel>
+        </Border>
+
+        <!-- Footer: summary, pending-work indicator while closing, actions. -->
+        <Border DockPanel.Dock="Bottom"
+                Background="{DynamicResource Brush.Surface.Raised}"
+                BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0"
+                Padding="16,12">
+          <StackPanel Spacing="8">
+            <Grid ColumnDefinitions="*,Auto" IsVisible="{Binding ClosingText, Converter={x:Static StringConverters.IsNotNullOrEmpty}}">
+              <StackPanel Orientation="Horizontal" Spacing="10">
+                <controls:StateBadge Kind="Neutral" Text="Closing" />
+                <TextBlock Classes="mono secondary" Text="{Binding ClosingText}" VerticalAlignment="Center" />
+              </StackPanel>
+              <ProgressBar Grid.Column="1" Classes="drain" IsIndeterminate="True" Width="160" VerticalAlignment="Center" />
+            </Grid>
+            <TextBlock Classes="error" Text="{Binding ErrorMessage}" TextWrapping="Wrap"
+                       IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+            <Grid ColumnDefinitions="*,Auto" ColumnSpacing="10">
+              <WrapPanel ItemSpacing="6" LineSpacing="4" VerticalAlignment="Center">
+                <TextBlock Classes="caption" Text="Options freeze on open." />
+                <Ellipse Classes="modified" IsVisible="{Binding Options.ChangedCount}" />
+                <TextBlock Classes="caption" Text="{Binding Options.Summary}" />
+              </WrapPanel>
+              <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="10" VerticalAlignment="Center">
+                <Button Classes="quiet" Content="Reset to defaults" Command="{Binding Options.ResetCommand}" />
+                <Button Content="Close database" Command="{Binding CloseCommand}"
+                        IsVisible="{Binding SessionState, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static sessions:SessionState.Open}}" />
+                <Button Content="Open read-only" Command="{Binding OpenReadOnlyCommand}" />
+                <Button Classes="primary" Content="Open database" Command="{Binding OpenCommand}"
+                        IsVisible="{Binding Mode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static sessions:OpenMode.OpenExisting}}" />
+                <Button Classes="primary" Content="Create database" Command="{Binding OpenCommand}"
+                        IsVisible="{Binding Mode, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static sessions:OpenMode.CreateNew}}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Border>
+
+        <!-- Options, grouped; groups flow into as many columns as fit without cutting names. -->
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
+          <ItemsControl ItemsSource="{Binding Options.Groups}" Margin="16,14">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <controls:ColumnFlowPanel MinColumnWidth="364" MaxColumns="3" ColumnSpacing="28" RowSpacing="16" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:OptionGroupViewModel">
+                <StackPanel>
+                  <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1"
+                          Padding="0,0,0,6" Margin="0,0,0,2">
+                    <TextBlock Text="{Binding Title}" FontSize="{StaticResource Font.Size.Caption}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource Brush.Text.Secondary}" />
+                  </Border>
+                  <ItemsControl ItemsSource="{Binding Fields}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:OptionFieldViewModel">
+                        <Grid ColumnDefinitions="*,184" ColumnSpacing="10" MinHeight="32">
+                          <DockPanel Name="OptionLabel" VerticalAlignment="Top" Margin="0,8,0,0">
+                            <TextBlock DockPanel.Dock="Left" Classes="mono" Text="{Binding Name}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Name}" />
+                            <Ellipse Classes="modified" HorizontalAlignment="Left" Margin="6,0,0,0" IsVisible="{Binding IsChanged}" ToolTip.Tip="Changed from the default" />
+                          </DockPanel>
+                          <Panel Name="OptionEditor" Grid.Column="1" VerticalAlignment="Top" MinHeight="{StaticResource Height.Control}" Margin="0,2">
+                            <ToggleButton Theme="{StaticResource Switch}" IsChecked="{Binding IsOn}"
+                                          AutomationProperties.Name="{Binding Name}"
+                                          IsVisible="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:OptionFieldKind.Toggle}}" />
+                            <TextBox Classes="mono" Text="{Binding Text}"
+                                     AutomationProperties.Name="{Binding Name}"
+                                     IsVisible="{Binding Kind, Converter={x:Static conv:OptionInputKindConverter.Instance}}" />
+                            <ListBox Theme="{StaticResource SegmentedList}"
+                                     ItemsSource="{Binding Choices}" SelectedItem="{Binding SelectedChoice}"
+                                     AutomationProperties.Name="{Binding Name}"
+                                     IsVisible="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:OptionFieldKind.Choice}}" />
+                            <TextBlock Classes="mono secondary" Text="{Binding Text}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                       IsVisible="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:OptionFieldKind.ReadOnlyText}}" />
+                          </Panel>
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+  </Grid>
+</UserControl>
