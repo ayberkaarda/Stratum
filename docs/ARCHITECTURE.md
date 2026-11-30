@@ -704,13 +704,9 @@ ADR responsibilities are fixed: 0001 runtime; 0002 skip-list concurrency; 0003 q
 
 ## Appendix A. Interim behavior by delivery phase
 
-The engine is delivered in phases. Until the full LSM is assembled in Phase 4, the following interim rules apply; each is removed by the phase named.
+The engine is delivered in phases. Phase 4 assembled the full LSM: MemTable rotation, immutable MemTables, the manifest and CURRENT, flush, compaction, snapshots, statistics and events now behave as specified above. The following rules still apply; each is removed by the phase named.
 
 | Phase | Interim rule | Removed in |
 |---|---|---|
-| 2 | One MemTable per open database: no rotation, no immutable MemTables, no flush job. `MemTableBytes`, `MaxImmutableMemTables` and the L0 stall options are validated but have no effect. | 4 |
-| 2 | No manifest and no CURRENT. A directory is an existing database if it holds at least one recognized `NNNNNN.log`. A recognized `CURRENT`, `MANIFEST-*`, `.sst` or `.dbtmp` makes open fail with a corruption error naming that file; unrecognized files are ignored. Comparer and extractor identities are not persisted. | 4 |
-| 2 | Every `.log` segment is live and replayed in ascending order (rule D1 on the last segment, `ParanoidChecks` on earlier ones). A writable open flushes (and if needed truncates) the last segment, creates a fresh segment numbered one above the highest recognized file number, and syncs the directory before admitting writes. | 4 |
-| 2 | Recovery findings are exposed through an internal `RecoveryFindings` list instead of engine events. | 4 |
-| 2 | `FlushAsync` is a durability barrier only; snapshots, statistics, compaction, inspection, verify and repair are absent from `StratumDb`. | 3, 4, 5 |
+| 2 | `StratumDb` has no `VerifyAsync`, `RepairAsync`, `OpenSstAsync`, `OpenWalAsync` or `OpenManifestAsync`: live-session verification, offline verification and repair, and live-session inspection are absent. Recovery findings are reported through `BackgroundError` events only, not through a `VerifyReport`. | 5 |
 | 2 | `PutAsync` and `DeleteAsync` are one-operation batches and are subject to `MaxBatchBytes`. A group-composition failure that never reached the WAL fails its callers with `BackgroundFailure`. | permanent |
