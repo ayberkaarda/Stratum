@@ -208,4 +208,29 @@ public sealed class ArenaTests
 
         Assert.Equal(Count * 4L, arena.AllocatedBytes);
     }
+
+    [Fact]
+    public void GetWritable_FillsAReservedRegionInSteps()
+    {
+        var arena = new Arena(16);
+        ArenaSlot region = arena.Allocate(10, out _);
+
+        "abc"u8.CopyTo(arena.GetWritable(region.Chunk, region.Offset, 3));
+        "defg"u8.CopyTo(arena.GetWritable(region.Chunk, region.Offset + 3, 4));
+
+        Assert.Equal("abcdefg"u8.ToArray(), arena.Read(region.Chunk, region.Offset, 7).ToArray());
+        Assert.True(arena.GetWritable(region.Chunk, region.Offset, 0).IsEmpty);
+    }
+
+    [Fact]
+    public void GetWritable_RejectsLocationsOutsideTheArena()
+    {
+        var arena = new Arena(16);
+
+        Assert.Throws<ArgumentOutOfRangeException>("chunk", () => arena.GetWritable(0, 0, 1));
+        arena.Allocate(4, out _);
+        Assert.Throws<ArgumentOutOfRangeException>("chunk", () => arena.GetWritable(1, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>("chunk", () => arena.GetWritable(-1, 0, 1));
+        Assert.Throws<ArgumentOutOfRangeException>(() => arena.GetWritable(0, 10, 7));
+    }
 }

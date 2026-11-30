@@ -99,10 +99,10 @@ Attribution notes:
 
 | Node ID | Phase | Owner | Status | Code path | Test path | ADR |
 |---|---|---|---|---|---|---|
-| SE-WB | 2 | write-path | planned | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0004, 0012 |
-| SE-WQ | 2 | write-path | planned | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
-| SE-WAL | 1 (Primitives), 2 (Wal) | core (Primitives), write-path (Wal) | planned | `src/Stratum.Engine/Wal/`, `src/Stratum.Engine/Primitives/Varint.cs`, `src/Stratum.Engine/Primitives/FixedWidth.cs` | `tests/Stratum.Engine.Tests/Wal/`, `tests/Stratum.Engine.Tests/Primitives/VarintTests.cs`, `tests/Stratum.Engine.Tests/Primitives/FixedWidthTests.cs` | 0004, 0005, 0012 |
-| SE-MT | 1 (Primitives), 2 (MemTable) | core (Primitives), write-path (MemTable) | planned | `src/Stratum.Engine/MemTable/`, `src/Stratum.Engine/Primitives/Arena.cs`, `src/Stratum.Engine/Primitives/InternalKey.cs`, `src/Stratum.Engine/Primitives/VolatileLinks.cs` | `tests/Stratum.Engine.Tests/MemTable/`, `tests/Stratum.Engine.Tests/Primitives/ArenaTests.cs`, `tests/Stratum.Engine.Tests/Primitives/InternalKeyTests.cs`, `tests/Stratum.Engine.Tests/Primitives/VolatileLinksTests.cs` | 0002, 0012 |
+| SE-WB | 2 | write-path | done | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0004, 0012 |
+| SE-WQ | 2 | write-path | done | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
+| SE-WAL | 1 (Primitives), 2 (Wal) | core (Primitives), write-path (Wal) | done | `src/Stratum.Engine/Wal/`, `src/Stratum.Engine/Primitives/Varint.cs`, `src/Stratum.Engine/Primitives/FixedWidth.cs` | `tests/Stratum.Engine.Tests/Wal/`, `tests/Stratum.Engine.Tests/Primitives/VarintTests.cs`, `tests/Stratum.Engine.Tests/Primitives/FixedWidthTests.cs` | 0004, 0005, 0012 |
+| SE-MT | 1 (Primitives), 2 (MemTable) | core (Primitives), write-path (MemTable) | done | `src/Stratum.Engine/MemTable/`, `src/Stratum.Engine/Primitives/Arena.cs`, `src/Stratum.Engine/Primitives/InternalKey.cs`, `src/Stratum.Engine/Primitives/VolatileLinks.cs` | `tests/Stratum.Engine.Tests/MemTable/`, `tests/Stratum.Engine.Tests/Primitives/ArenaTests.cs`, `tests/Stratum.Engine.Tests/Primitives/InternalKeyTests.cs`, `tests/Stratum.Engine.Tests/Primitives/VolatileLinksTests.cs` | 0002, 0012 |
 | SE-BP | 4 | write-path | planned | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
 | ST-BLK | 3 | table | planned | `src/Stratum.Engine/SSTable/` | `tests/Stratum.Engine.Tests/SSTable/` | 0004 |
 | ST-IDX | 3 | table | planned | `src/Stratum.Engine/SSTable/` | `tests/Stratum.Engine.Tests/SSTable/` | — |
@@ -119,13 +119,13 @@ Attribution notes:
 | VS-FLS | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
 | VS-LCP | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | 0008 |
 | VS-GC | 4 | version | planned | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
-| DU-FS | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
-| DU-SYNC | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
-| DU-LOCK | 1 | core | done | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | — |
-| DU-REC | 2, 4 | version | planned | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | 0005 |
+| DU-FS | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
+| DU-SYNC | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
+| DU-LOCK | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | — |
+| DU-REC | 2, 4 | version | in-progress | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | 0005 |
 | DU-VFY | 5 | version | planned | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | — |
-| API-DB | 2, 4 | core | planned | `src/Stratum.Engine/StratumDb.cs`, `src/Stratum.Abstractions/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.IntegrationTests/` | — |
-| API-OPT | 1 | core | done | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Primitives/Comparers/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.Tests/Primitives/Comparers/` | 0012 |
+| API-DB | 2, 4 | core | in-progress | `src/Stratum.Engine/StratumDb.cs`, `src/Stratum.Abstractions/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.IntegrationTests/` | — |
+| API-OPT | 1 | core | verified | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Primitives/Comparers/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.Tests/Primitives/Comparers/` | 0012 |
 | API-INS | 3, 5 | core | planned | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/Inspection/` | `tests/Stratum.Engine.Tests/Diagnostics/Inspection/`, `tests/Stratum.Engine.IntegrationTests/` | — |
 | API-EVT | 4 | core | planned | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
 | API-MET | 4 | core | planned | `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
@@ -140,10 +140,10 @@ Attribution notes:
 | UI-SNP | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | TL-CLI | 5 | qa-tooling | planned | `src/Stratum.Cli/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | TL-BEN | 5 | qa-tooling | planned | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
-| TL-CI | 1 | core | done | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
+| TL-CI | 1 | core | verified | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
 | QA-UNI | 1–6 | all | in-progress | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
-| QA-MOD | 2, 4, 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
-| QA-CRS | 2, 4, 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
+| QA-MOD | 2, 4, 5 | qa-tooling | in-progress | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
+| QA-CRS | 2, 4, 5 | qa-tooling | in-progress | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-STR | 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-FUZ | 5 | qa-tooling | planned | `fuzz/Stratum.Fuzz/` | `fuzz/Stratum.Fuzz/` | — |
 | QA-HDL | 6B | studio | planned | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
@@ -172,3 +172,4 @@ The following are binding. They are not implemented, no extension points or hook
 |---|---|
 | 0 | Initial mind map and traceability table written. All 48 nodes set to `planned`. |
 | 1 | DU-FS, DU-SYNC, DU-LOCK, API-OPT and TL-CI set to `done`; QA-UNI set to `in-progress`. Primitives delivered with 100 percent line coverage. |
+| 2 | Phase 1 nodes set to `verified`. SE-WB, SE-WQ, SE-WAL and SE-MT set to `done`. DU-REC, API-DB, QA-MOD and QA-CRS set to `in-progress` (WAL part delivered; completed in Phases 4 and 5). Interim Phase 2 rules recorded in ARCHITECTURE Appendix A. |
