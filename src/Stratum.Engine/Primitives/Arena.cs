@@ -131,6 +131,28 @@ internal sealed class Arena
         return slot;
     }
 
+    /// <summary>
+    /// Resolves writable bytes of an earlier allocation that the writer has not yet published; only the writer calls
+    /// it.
+    /// </summary>
+    /// <remarks>Used to fill a region obtained by <see cref="Allocate(int, out Span{byte})"/> in several steps, for
+    /// example a reservation consumed by later inserts. The bytes must be filled before any ID that resolves to them is
+    /// published to readers.</remarks>
+    /// <param name="chunk">The chunk index.</param>
+    /// <param name="offset">The offset inside the chunk.</param>
+    /// <param name="length">The number of bytes.</param>
+    /// <returns>The writable bytes.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The location does not lie inside this arena.</exception>
+    public Span<byte> GetWritable(int chunk, int offset, int length)
+    {
+        if ((uint)chunk >= (uint)_chunkCount)
+        {
+            throw new ArgumentOutOfRangeException(nameof(chunk), chunk, "The chunk index does not exist in this arena.");
+        }
+
+        return new Span<byte>(_chunks[chunk], offset, length);
+    }
+
     /// <summary>Resolves a slot; safe to call from any thread for a slot obtained as described on
     /// <see cref="Arena"/>.</summary>
     /// <param name="slot">A slot returned by this arena.</param>
