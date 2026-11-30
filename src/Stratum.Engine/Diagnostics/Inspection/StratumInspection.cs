@@ -13,7 +13,7 @@ namespace Stratum;
 /// delete access, so a database or another inspector can keep them open; concurrent external modification is not
 /// stabilized and is reported by verification.
 /// </remarks>
-public static class StratumInspection
+public static partial class StratumInspection
 {
     private static readonly PhysicalFileSystem PhysicalFiles = new();
 

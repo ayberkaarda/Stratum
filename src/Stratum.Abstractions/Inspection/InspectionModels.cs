@@ -6,8 +6,8 @@ namespace Stratum;
 /// <param name="Number">The file number.</param>
 /// <param name="Level">The level, 0..6.</param>
 /// <param name="SizeBytes">The file size in bytes.</param>
-/// <param name="SmallestKey">The smallest internal key.</param>
-/// <param name="LargestKey">The largest internal key.</param>
+/// <param name="SmallestKey">The smallest user key.</param>
+/// <param name="LargestKey">The largest user key.</param>
 /// <param name="SmallestSequence">The smallest entry sequence.</param>
 /// <param name="LargestSequence">The largest entry sequence.</param>
 public sealed record FileDescription(

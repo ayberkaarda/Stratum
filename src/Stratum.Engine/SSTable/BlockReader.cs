@@ -80,7 +80,8 @@ internal readonly struct BlockReader
                     restart++;
                 }
                 if (isData && (iterator.Value.Length > 4194304 ||
-                    (InternalKey.GetEntryType(InternalKey.ExtractTrailer(iterator.Key)) == EntryType.Delete && !iterator.Value.IsEmpty)))
+                    InternalKey.TryParse(iterator.Key, out _, out _, out EntryType entryType) != InternalKeyStatus.Valid ||
+                    (entryType == EntryType.Delete && !iterator.Value.IsEmpty)))
                 {
                     throw Corrupt(iterator.EntryOffset);
                 }

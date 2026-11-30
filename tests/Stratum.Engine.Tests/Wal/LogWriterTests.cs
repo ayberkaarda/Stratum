@@ -228,21 +228,27 @@ public sealed class LogWriterTests
         {
             using var fixture = new WalFixture();
             using var writer = new LogWriter(fixture.File);
-            using var ready = new ManualResetEventSlim();
+            var ready = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var resume = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
             long captured = 0;
-            var append = Task.Run(() =>
+            var append = Task.Run(async () =>
             {
                 for (int i = 0; i < 200; i++)
                 {
                     writer.AddRecord([(byte)i]);
-                    if (i == rendezvous) { ready.Set(); }
+                    if (i == rendezvous)
+                    {
+                        ready.SetResult();
+                        await resume.Task.WaitAsync(TestContext.Current.CancellationToken);
+                    }
                     Thread.Yield();
                 }
             }, TestContext.Current.CancellationToken);
+            await ready.Task.WaitAsync(TestContext.Current.CancellationToken);
             var sync = Task.Run(() =>
             {
-                Assert.True(ready.Wait(TimeSpan.FromSeconds(5)));
                 captured = writer.Length;
+                resume.SetResult();
                 writer.Sync();
             }, TestContext.Current.CancellationToken);
             await Task.WhenAll(append, sync);

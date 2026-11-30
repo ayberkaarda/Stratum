@@ -1,9 +1,18 @@
 <Solution>
+  <Folder Name="/bench/">
+    <Project Path="bench/Stratum.Benchmarks/Stratum.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/fuzz/">
+    <Project Path="fuzz/Stratum.Fuzz.Tests/Stratum.Fuzz.Tests.csproj" />
+    <Project Path="fuzz/Stratum.Fuzz/Stratum.Fuzz.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Stratum.Abstractions/Stratum.Abstractions.csproj" />
+    <Project Path="src/Stratum.Cli/Stratum.Cli.csproj" />
     <Project Path="src/Stratum.Engine/Stratum.Engine.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Stratum.Cli.Tests/Stratum.Cli.Tests.csproj" />
     <Project Path="tests/Stratum.Engine.IntegrationTests/Stratum.Engine.IntegrationTests.csproj" />
     <Project Path="tests/Stratum.Engine.Tests/Stratum.Engine.Tests.csproj" />
   </Folder>

@@ -23,9 +23,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os:
-          - ubuntu-latest
-          - windows-latest
+        include:
+          - os: ubuntu-latest
+            rid: linux-x64
+          - os: windows-latest
+            rid: win-x64
 
     steps:
       - name: Check out source
@@ -54,6 +56,12 @@ jobs:
 
       - name: Verify formatting
         run: dotnet format Stratum.slnx --verify-no-changes --no-restore
+
+      - name: Replay fuzz corpus and regression inputs
+        run: dotnet run --project fuzz/Stratum.Fuzz -c Release --no-build -- replay fuzz/Stratum.Fuzz/Corpus fuzz/Stratum.Fuzz/Regressions
+
+      - name: Publish CLI with Native AOT
+        run: dotnet publish src/Stratum.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -warnaserror -o artifacts/cli/${{ matrix.rid }}
 
       - name: Upload coverage
         if: always()

@@ -1,12 +1,15 @@
 namespace Stratum.Engine.Write;
 
-/// <summary>One admitted unit of work for the writer loop: an owned batch copy or a flush barrier.</summary>
+/// <summary>One admitted unit of work for the writer loop: an owned batch copy, a flush barrier or a sync
+/// boundary.</summary>
 internal sealed class WriteRequest
 {
     private int _finished;
 
-    private WriteRequest(byte[]? buffer, int length, int count, SyncMode mode, long startTimestamp)
+    private WriteRequest(byte[]? buffer, int length, int count, SyncMode mode, long startTimestamp,
+        bool isSyncBoundary = false)
     {
+        IsSyncBoundary = isSyncBoundary;
         Buffer = buffer;
         Length = length;
         Count = count;
@@ -28,8 +31,16 @@ internal sealed class WriteRequest
     /// <summary>Gets the durability requirement of the request.</summary>
     public SyncMode Mode { get; }
 
-    /// <summary>Gets a value indicating whether this request is a flush barrier.</summary>
+    /// <summary>Gets a value indicating whether this request is a control request (a flush barrier or a sync
+    /// boundary) rather than a write: it holds no buffer and no admission permits.</summary>
     public bool IsFlush { get; }
+
+    /// <summary>Gets a value indicating whether this control request is a sync boundary, which syncs the active
+    /// segment without rotating it.</summary>
+    public bool IsSyncBoundary { get; }
+
+    /// <summary>Gets or sets the boundary a completed sync-boundary request captured.</summary>
+    public WalBoundary SyncBoundary { get; set; }
 
     /// <summary>Gets the timestamp of the invocation that created the request, for the write latency.</summary>
     public long StartTimestamp { get; }
@@ -58,6 +69,10 @@ internal sealed class WriteRequest
     /// <summary>Creates a flush barrier.</summary>
     /// <returns>The request.</returns>
     public static WriteRequest ForFlush() => new(null, 0, 0, SyncMode.Always, 0);
+
+    /// <summary>Creates a sync boundary request.</summary>
+    /// <returns>The request.</returns>
+    public static WriteRequest ForSyncBoundary() => new(null, 0, 0, SyncMode.Always, 0, isSyncBoundary: true);
 
     /// <summary>Marks the request as finished.</summary>
     /// <returns>True for the first call only, so a request is completed and releases its permits once.</returns>

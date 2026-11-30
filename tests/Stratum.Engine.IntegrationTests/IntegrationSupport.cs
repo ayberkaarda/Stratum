@@ -7,6 +7,21 @@ namespace Stratum.Engine.IntegrationTests;
 
 internal static class IntegrationSupport
 {
+    internal static async Task AssertCollectedAsync(StratumDb database, IFileSystem fileSystem, string path)
+    {
+        Assert.Null(database.GetStats().OldestRetainedSequence);
+        await database.CompactRangeAsync(null, null, TestContext.Current.CancellationToken);
+        await database.StopBackgroundWorkAndCollectAsync();
+        Assert.Null(database.GetStats().OldestRetainedSequence);
+        AssertLiveTables(database, fileSystem, path);
+        string[] expected = database.DescribeCurrentVersion().Files
+            .Select(file => file.Number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture) + ".sst")
+            .Order(StringComparer.Ordinal).ToArray();
+        string[] actual = fileSystem.ListFiles(path).Where(file => file.EndsWith(".sst", StringComparison.Ordinal))
+            .Select(file => Path.GetFileName(file)).Order(StringComparer.Ordinal).ToArray();
+        Assert.Equal(expected, actual);
+    }
+
     internal static async Task AssertVersionHistoryAsync(int seed)
     {
         var fileSystem = new InMemoryFileSystem();
@@ -150,15 +165,27 @@ internal static class IntegrationSupport
 
     internal static void AssertState(StratumDb database, SortedDictionary<byte[], byte[]> model)
     {
-        using StratumIterator iterator = database.CreateIterator();
+        using Snapshot snapshot = database.AcquireSnapshot();
+        var options = new ReadOptions { Snapshot = snapshot };
+        using StratumIterator iterator = database.CreateIterator(options);
         iterator.SeekToFirst();
         foreach (KeyValuePair<byte[], byte[]> pair in model)
         {
             Assert.True(iterator.IsValid, "Iterator ended before the reference model.");
             Assert.Equal(pair.Key, iterator.Key.ToArray());
             Assert.Equal(pair.Value, iterator.Value.ToArray());
-            Assert.Equal(pair.Value, Get(database, pair.Key));
+            Assert.Equal(pair.Value, Get(database, pair.Key, options));
             iterator.Next();
+        }
+
+        Assert.False(iterator.IsValid);
+        iterator.SeekToLast();
+        foreach (KeyValuePair<byte[], byte[]> pair in model.Reverse())
+        {
+            Assert.True(iterator.IsValid, "Reverse iterator ended before the reference model.");
+            Assert.Equal(pair.Key, iterator.Key.ToArray());
+            Assert.Equal(pair.Value, iterator.Value.ToArray());
+            iterator.Prev();
         }
 
         Assert.False(iterator.IsValid);

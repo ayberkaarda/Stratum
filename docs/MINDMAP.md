@@ -103,32 +103,32 @@ Attribution notes:
 | SE-WQ | 2 | write-path | verified | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
 | SE-WAL | 1 (Primitives), 2 (Wal) | core (Primitives), write-path (Wal) | verified | `src/Stratum.Engine/Wal/`, `src/Stratum.Engine/Primitives/Varint.cs`, `src/Stratum.Engine/Primitives/FixedWidth.cs` | `tests/Stratum.Engine.Tests/Wal/`, `tests/Stratum.Engine.Tests/Primitives/VarintTests.cs`, `tests/Stratum.Engine.Tests/Primitives/FixedWidthTests.cs` | 0004, 0005, 0012 |
 | SE-MT | 1 (Primitives), 2 (MemTable) | core (Primitives), write-path (MemTable) | verified | `src/Stratum.Engine/MemTable/`, `src/Stratum.Engine/Primitives/Arena.cs`, `src/Stratum.Engine/Primitives/InternalKey.cs`, `src/Stratum.Engine/Primitives/VolatileLinks.cs` | `tests/Stratum.Engine.Tests/MemTable/`, `tests/Stratum.Engine.Tests/Primitives/ArenaTests.cs`, `tests/Stratum.Engine.Tests/Primitives/InternalKeyTests.cs`, `tests/Stratum.Engine.Tests/Primitives/VolatileLinksTests.cs` | 0002, 0012 |
-| SE-BP | 4 | write-path | done | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
+| SE-BP | 4 | write-path | verified | `src/Stratum.Engine/Write/` | `tests/Stratum.Engine.Tests/Write/` | 0003 |
 | ST-BLK | 3 | table | verified | `src/Stratum.Engine/SSTable/` | `tests/Stratum.Engine.Tests/SSTable/` | 0004 |
 | ST-IDX | 3 | table | verified | `src/Stratum.Engine/SSTable/` | `tests/Stratum.Engine.Tests/SSTable/` | — |
 | ST-BLM | 1 (Primitives), 3 (SSTable) | core (Primitives), table (SSTable) | verified | `src/Stratum.Engine/SSTable/`, `src/Stratum.Engine/Primitives/Hashing.cs` | `tests/Stratum.Engine.Tests/SSTable/`, `tests/Stratum.Engine.Tests/Primitives/HashingTests.cs` | 0006, 0012 |
 | ST-FTR | 1 (Primitives), 3 (SSTable) | core (Primitives), table (SSTable) | verified | `src/Stratum.Engine/SSTable/`, `src/Stratum.Engine/Primitives/Checksum.cs` | `tests/Stratum.Engine.Tests/SSTable/`, `tests/Stratum.Engine.Tests/Primitives/ChecksumTests.cs` | 0004, 0012 |
 | ST-CMP | 3 | table | verified | `src/Stratum.Engine/SSTable/` | `tests/Stratum.Engine.Tests/SSTable/` | 0007 |
-| RD-GET | 4 | version | done | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
-| RD-ITR | 4 | version | done | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
-| RD-SNP | 4 | version | done | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
+| RD-GET | 4 | version | verified | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
+| RD-ITR | 4 | version | verified | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
+| RD-SNP | 4 | version | verified | `src/Stratum.Engine/Read/` | `tests/Stratum.Engine.Tests/Read/` | — |
 | RD-BC | 3 | table | verified | `src/Stratum.Engine/Cache/` | `tests/Stratum.Engine.Tests/Cache/` | 0009 |
 | RD-TC | 3 | table | verified | `src/Stratum.Engine/Cache/` | `tests/Stratum.Engine.Tests/Cache/` | 0009 |
-| VS-MAN | 4 | version | done | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | 0005 |
-| VS-VER | 4 | version | done | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | — |
-| VS-FLS | 4 | version | done | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
-| VS-LCP | 4 | version | done | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | 0008 |
-| VS-GC | 4 | version | done | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | — |
+| VS-MAN | 4 | version | verified | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | 0005 |
+| VS-VER | 4 | version | verified | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | — |
+| VS-FLS | 4 | version | verified | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | — |
+| VS-LCP | 4 | version | verified | `src/Stratum.Engine/Compaction/` | `tests/Stratum.Engine.Tests/Compaction/` | 0008 |
+| VS-GC | 4 | version | verified | `src/Stratum.Engine/Version/` | `tests/Stratum.Engine.Tests/Version/` | — |
 | DU-FS | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
 | DU-SYNC | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | 0010 |
 | DU-LOCK | 1 | core | verified | `src/Stratum.Engine/IO/` | `tests/Stratum.Engine.Tests/IO/` | — |
-| DU-REC | 2, 4 | version | done | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | 0005 |
-| DU-VFY | 5 | version | planned | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | — |
-| API-DB | 2, 4 | core | in-progress | `src/Stratum.Engine/StratumDb.cs`, `src/Stratum.Abstractions/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.IntegrationTests/` | — |
+| DU-REC | 2, 4 | version | verified | `src/Stratum.Engine/Recovery/` | `tests/Stratum.Engine.Tests/Recovery/` | 0005 |
+| DU-VFY | 5 | version | done | `src/Stratum.Engine/Recovery/`, `src/Stratum.Engine/StratumDb.Verification.cs`, `src/Stratum.Engine/Write/WalBoundary.cs` | `tests/Stratum.Engine.Tests/Recovery/` | — |
+| API-DB | 2, 4 | core | done | `src/Stratum.Engine/StratumDb.cs`, `src/Stratum.Abstractions/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.IntegrationTests/` | — |
 | API-OPT | 1 | core | verified | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Primitives/Comparers/` | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Engine.Tests/Primitives/Comparers/` | 0012 |
-| API-INS | 3, 5 | core | in-progress | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/Inspection/` | `tests/Stratum.Engine.Tests/Diagnostics/Inspection/`, `tests/Stratum.Engine.IntegrationTests/` | — |
-| API-EVT | 4 | core | done | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
-| API-MET | 4 | core | done | `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
+| API-INS | 3, 5 | core | done | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/Inspection/`, `src/Stratum.Engine/StratumDb.Inspection.cs` | `tests/Stratum.Engine.Tests/Diagnostics/Inspection/`, `tests/Stratum.Engine.IntegrationTests/` | — |
+| API-EVT | 4 | core | verified | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
+| API-MET | 4 | core | verified | `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
 | UI-CON | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | 0011 |
 | UI-KEY | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | UI-EDT | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
@@ -138,14 +138,14 @@ Attribution notes:
 | UI-WAL | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | UI-LAB | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | UI-SNP | 6A | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| TL-CLI | 5 | qa-tooling | planned | `src/Stratum.Cli/` | `tests/Stratum.Engine.IntegrationTests/` | — |
-| TL-BEN | 5 | qa-tooling | planned | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
+| TL-CLI | 5 | qa-tooling | done | `src/Stratum.Cli/` | `tests/Stratum.Cli.Tests/` | — |
+| TL-BEN | 5 | qa-tooling | done | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
 | TL-CI | 1 | core | verified | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
 | QA-UNI | 1–6 | all | in-progress | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
-| QA-MOD | 2, 4, 5 | qa-tooling | in-progress | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
-| QA-CRS | 2, 4, 5 | qa-tooling | in-progress | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
-| QA-STR | 5 | qa-tooling | planned | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
-| QA-FUZ | 5 | qa-tooling | planned | `fuzz/Stratum.Fuzz/` | `fuzz/Stratum.Fuzz/` | — |
+| QA-MOD | 2, 4, 5 | qa-tooling | done | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
+| QA-CRS | 2, 4, 5 | qa-tooling | done | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
+| QA-STR | 5 | qa-tooling | done | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
+| QA-FUZ | 5 | qa-tooling | done | `fuzz/Stratum.Fuzz/` | `fuzz/Stratum.Fuzz.Tests/`, `tests/Stratum.Engine.Tests/SSTable/` | — |
 | QA-HDL | 6B | studio | planned | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
 
 Notes on the table:
@@ -175,3 +175,4 @@ The following are binding. They are not implemented, no extension points or hook
 | 2 | Phase 1 nodes set to `verified`. SE-WB, SE-WQ, SE-WAL and SE-MT set to `done`. DU-REC, API-DB, QA-MOD and QA-CRS set to `in-progress` (WAL part delivered; completed in Phases 4 and 5). Interim Phase 2 rules recorded in ARCHITECTURE Appendix A. |
 | 3 | Phase 2 nodes SE-WB, SE-WQ, SE-WAL and SE-MT set to `verified`. ST-BLK, ST-IDX, ST-BLM, ST-FTR, ST-CMP, RD-BC and RD-TC set to `done`. API-INS set to `in-progress` (SSTable part delivered; WAL and manifest inspection in Phase 5). Tables are not yet wired into the database. |
 | 4 | Phase 3 nodes set to `verified`. VS-MAN, VS-VER, VS-FLS, VS-LCP, VS-GC, RD-GET, RD-ITR, RD-SNP, SE-BP, API-EVT, API-MET and DU-REC set to `done`. API-DB stays `in-progress` until verify and repair land in Phase 5. VS-GC code moved to `Version/` (obsolete file collection needs live-version tracking private to the version set). Attribution: shared read types to RD-GET/RD-ITR, shared version types to VS-MAN/VS-VER, metrics types and `DatabaseMetricsSource` to API-MET, event sink to API-EVT, table lookup tracing to ST-BLM, write stall controller to SE-BP. |
+| 5 | Phase 4 nodes set to `verified`. QA-MOD, QA-CRS, QA-STR, QA-FUZ, DU-VFY, API-INS, API-DB, TL-CLI and TL-BEN set to `done`. Paths updated: verification and inspection partials of `StratumDb`, the WAL boundary, the CLI test project and the fuzz test project. File pins in the version set serve DU-VFY and API-INS jointly and are honored by VS-GC. |

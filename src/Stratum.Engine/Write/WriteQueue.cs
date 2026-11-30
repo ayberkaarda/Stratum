@@ -259,6 +259,35 @@ internal sealed class WriteQueue : IAsyncDisposable
     }
 
     /// <summary>
+    /// Places a sync boundary on the control path (the channel of flush barriers), which the writer loop serves
+    /// between groups, during stalls and while a rotation is pending: it syncs the active segment through its appended
+    /// length without rotating it and completes with that segment's number and length.
+    /// </summary>
+    /// <param name="cancellationToken">Cancels the wait; an accepted request still runs to completion.</param>
+    /// <returns>The synced boundary. Every record of the active segment below its length is complete and durable, and
+    /// every earlier segment was synced when it was sealed.</returns>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the queue is closed,
+    /// <see cref="StratumErrorCode.Io"/> when this sync failed, or <see cref="StratumErrorCode.BackgroundFailure"/>
+    /// after an earlier failure.</exception>
+    public async ValueTask<WalBoundary> SyncBoundaryAsync(CancellationToken cancellationToken)
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        EnterAdmission();
+        var request = WriteRequest.ForSyncBoundary();
+        try
+        {
+            _controls.Writer.TryWrite(request);
+        }
+        finally
+        {
+            ExitAdmission();
+        }
+
+        await request.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        return request.SyncBoundary;
+    }
+
+    /// <summary>
     /// Closes admission, drains accepted requests and any pending rotation, stops the timer, syncs the active segment
     /// unless the queue has failed and releases the segment. Called once.
     /// </summary>
@@ -806,6 +835,12 @@ internal sealed class WriteQueue : IAsyncDisposable
             return;
         }
 
+        if (request.IsSyncBoundary)
+        {
+            await ProcessSyncBoundaryAsync(request).ConfigureAwait(false);
+            return;
+        }
+
         if (_rotationPending || _active.Table.EntryCount != 0)
         {
             // Rotation seals every acknowledged write; the barrier completes with the sealed number. A rotation that
@@ -828,6 +863,26 @@ internal sealed class WriteQueue : IAsyncDisposable
 
         // Everything before the empty active MemTable must be installed: its predecessors have smaller numbers.
         request.BarrierWalNumber = _active.WalNumber - 1;
+        Finish(request, null);
+    }
+
+    /// <summary>Syncs the active segment through its appended length; nothing appends while the loop serves the
+    /// request, so the captured length is exactly the synced prefix.</summary>
+    private async ValueTask ProcessSyncBoundaryAsync(WriteRequest request)
+    {
+        long length = _log.Length;
+        try
+        {
+            await SyncToAsync(length).ConfigureAwait(false);
+        }
+        catch (Exception error)
+        {
+            Exception cause = await RecordFailureAsync(error).ConfigureAwait(false);
+            Finish(request, CreateFailure(cause, error));
+            return;
+        }
+
+        request.SyncBoundary = new WalBoundary(_active.WalNumber, length);
         Finish(request, null);
     }
 
