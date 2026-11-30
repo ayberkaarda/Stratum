@@ -254,33 +254,64 @@ public sealed class DbIteratorTests
             for (int pass = 0; pass < 40; pass++)
             {
                 int releases = 0;
-                using DbIterator iterator = fixture.Iterator(view, released: _ => Interlocked.Increment(ref releases));
-                using var started = new ManualResetEventSlim();
-                var consumer = Task.Run(() =>
-                {
-                    var random = new Random(Seed);
-                    started.Set();
-                    try
+                CancellationToken token = TestContext.Current.CancellationToken;
+                var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                var invalidating = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var resume = new ManualResetEventSlim();
+                bool pause = false;
+                using DbIterator iterator = fixture.Iterator(view,
+                    released: _ => Interlocked.Increment(ref releases), scan: _ =>
                     {
-                        for (int move = 0; move < 200; move++)
+                        if (!pause) { return; }
+                        entered.TrySetResult();
+                        resume.Wait(token);
+                    });
+                // Dedicated threads keep the deliberately blocked movement off the shared pool.
+                Task consumer = Task.Factory.StartNew(() =>
+                {
+                    var random = new Random(Seed + pass);
+                    for (int move = 0; move < 200; move++)
+                    {
+                        switch (random.Next(4))
                         {
-                            switch (random.Next(4))
-                            {
-                                case 0: iterator.SeekToFirst(); break;
-                                case 1: iterator.SeekToLast(); break;
-                                case 2: iterator.Next(); break;
-                                case 3: iterator.Prev(); break;
-                            }
+                            case 0: iterator.SeekToFirst(); break;
+                            case 1: iterator.SeekToLast(); break;
+                            case 2: iterator.Next(); break;
+                            case 3: iterator.Prev(); break;
                         }
                     }
+
+                    pause = true;
+                    try { Forward(iterator); }
                     catch (ObjectDisposedException)
                     {
+                        Assert.True(entered.Task.IsCompleted);
                         Assert.Throws<ObjectDisposedException>(iterator.Next);
                     }
-                }, TestContext.Current.CancellationToken);
-                Assert.True(started.Wait(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken));
-                iterator.Invalidate();
-                await consumer.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+                }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                Task? invalidator = null;
+                try
+                {
+                    await entered.Task.WaitAsync(token);
+                    invalidator = Task.Factory.StartNew(() =>
+                    {
+                        invalidating.SetResult();
+                        iterator.Invalidate();
+                    }, token, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+                    await invalidating.Task.WaitAsync(token);
+                    Assert.False(invalidator.IsCompleted);
+                    Assert.Equal(0, Volatile.Read(ref releases));
+                    Assert.Equal(2, view.ReferenceCount);
+                }
+                finally
+                {
+                    resume.Set();
+                    await consumer.WaitAsync(token);
+                    if (invalidator is not null) { await invalidator.WaitAsync(token); }
+                }
+
+                Assert.Throws<ObjectDisposedException>(iterator.Next);
+                Assert.Throws<ObjectDisposedException>(iterator.Prev);
                 iterator.Dispose();
                 Assert.Equal(1, releases);
                 Assert.Equal(1, view.ReferenceCount);

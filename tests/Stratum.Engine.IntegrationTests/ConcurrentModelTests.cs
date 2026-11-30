@@ -17,6 +17,12 @@ public sealed class ConcurrentModelTests(ITestOutputHelper output)
     public async Task Concurrent_batches_and_readers_match_snapshot_model(int seed)
     {
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        try { await RunAsync(seed); }
+        catch (Exception error) { throw new InvalidOperationException($"Concurrent model seed {seed}.", error); }
+    }
+
+    private async Task RunAsync(int seed)
+    {
         output.WriteLine($"Concurrent model seed: {seed}; writers: {Writers}; batches per writer: {Batches}; entries: {Entries}");
         await IntegrationSupport.AssertVersionHistoryAsync(seed);
         var fileSystem = new InMemoryFileSystem();
@@ -117,6 +123,12 @@ public sealed class ConcurrentModelTests(ITestOutputHelper output)
         before.SeekToFirst();
         Assert.Equal(0UL, before.SnapshotSequence);
         Assert.False(before.IsValid);
+        final.Dispose();
+        finalSnapshot.Dispose();
+        before.Dispose();
+        Assert.Null(database.GetStats().OldestRetainedSequence);
+        await IntegrationSupport.AssertCollectedAsync(database, fileSystem,
+            IntegrationSupport.MemoryPath("concurrent-" + seed));
         output.WriteLine($"Seed {seed}: {reads} concurrent snapshot checks.");
     }
 

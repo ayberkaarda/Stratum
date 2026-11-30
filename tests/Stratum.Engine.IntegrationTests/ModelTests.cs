@@ -34,16 +34,27 @@ public sealed class ModelTests(ITestOutputHelper output)
         SortedDictionary<byte[], byte[]> model = IntegrationSupport.NewModel();
         StratumOptions options = IntegrationSupport.SmallOptions();
         StratumDb database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), 512, ct: TestContext.Current.CancellationToken);
-        Snapshot? snapshot = null;
-        SortedDictionary<byte[], byte[]>? retained = null;
+        var snapshots = new List<(Snapshot Handle, SortedDictionary<byte[], byte[]> Model)>();
         ulong sequence = 0;
         int step = -1;
         try
         {
+            for (int index = 0; index < 3; index++)
+            {
+                byte[] key = [(byte)index, 0];
+                byte[] value = Value(random);
+                await database.PutAsync(key, value, ct: TestContext.Current.CancellationToken);
+                model[key] = value;
+                sequence++;
+                snapshots.Add((database.AcquireSnapshot(), new SortedDictionary<byte[], byte[]>(model, ByteArrayComparer.Instance)));
+            }
+            await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
+            foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots) { CheckIterator(database, retained.Model, random, retained.Handle); }
+
             for (step = 0; step < operations; step++)
             {
                 byte[] key = Key(random);
-                switch (random.Next(13))
+                switch (random.Next(15))
                 {
                     case 0:
                     case 1:
@@ -95,28 +106,58 @@ public sealed class ModelTests(ITestOutputHelper output)
                         await database.FlushAsync(ct: TestContext.Current.CancellationToken);
                         break;
                     case 9:
-                        if (snapshot is not null)
+                        foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots)
                         {
-                            CheckIterator(database, retained!, random, snapshot);
-                            snapshot.Dispose();
-                            snapshot = null;
+                            CheckIterator(database, retained.Model, random, retained.Handle);
+                            retained.Handle.Dispose();
                         }
+                        snapshots.Clear();
+                        Assert.Null(database.GetStats().OldestRetainedSequence);
 
                         await database.DisposeAsync();
                         database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), 512, ct: TestContext.Current.CancellationToken);
                         IntegrationSupport.AssertState(database, model);
                         break;
                     case 10:
-                        snapshot?.Dispose();
-                        snapshot = database.AcquireSnapshot();
-                        retained = new SortedDictionary<byte[], byte[]>(model, ByteArrayComparer.Instance);
+                        if (snapshots.Count == 3)
+                        {
+                            int released = random.Next(snapshots.Count);
+                            snapshots[released].Handle.Dispose();
+                            snapshots.RemoveAt(released);
+                        }
+                        snapshots.Add((database.AcquireSnapshot(), new SortedDictionary<byte[], byte[]>(model, ByteArrayComparer.Instance)));
                         break;
                     case 11:
-                        if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); }
+                        foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots) { CheckIterator(database, retained.Model, random, retained.Handle); }
                         break;
                     case 12:
                         await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
-                        if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); }
+                        foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots) { CheckIterator(database, retained.Model, random, retained.Handle); }
+                        break;
+                    case 13:
+                        byte[] end = Key(random);
+                        if (key.AsSpan().SequenceCompareTo(end) > 0) { (key, end) = (end, key); }
+                        await database.CompactRangeAsync(key, end, ct: TestContext.Current.CancellationToken);
+                        foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots) { CheckIterator(database, retained.Model, random, retained.Handle); }
+                        break;
+                    case 14:
+                        foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots)
+                        {
+                            CheckIterator(database, retained.Model, random, retained.Handle);
+                            retained.Handle.Dispose();
+                        }
+                        snapshots.Clear();
+                        Assert.Null(database.GetStats().OldestRetainedSequence);
+
+                        await database.DisposeAsync();
+                        database = await StratumDb.OpenAsync(path, options with { ReadOnly = true },
+                            fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
+                        IntegrationSupport.AssertState(database, model);
+                        CheckIterator(database, model, random);
+                        Assert.Equal(sequence, database.VisibleSequence);
+                        await database.DisposeAsync();
+                        database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), 512,
+                            ct: TestContext.Current.CancellationToken);
                         break;
                 }
 
@@ -125,8 +166,13 @@ public sealed class ModelTests(ITestOutputHelper output)
             }
 
             IntegrationSupport.AssertState(database, model);
-            if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); snapshot.Dispose(); snapshot = null; }
-            await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
+            foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots)
+            {
+                CheckIterator(database, retained.Model, random, retained.Handle);
+                retained.Handle.Dispose();
+            }
+            snapshots.Clear();
+            await IntegrationSupport.AssertCollectedAsync(database, fileSystem, path);
             Assert.Contains(database.DescribeCurrentVersion().Files, file => file.Level > 0);
             await database.DisposeAsync();
             database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
@@ -139,7 +185,7 @@ public sealed class ModelTests(ITestOutputHelper output)
         }
         finally
         {
-            snapshot?.Dispose();
+            foreach ((Snapshot Handle, SortedDictionary<byte[], byte[]> Model) retained in snapshots) { retained.Handle.Dispose(); }
             await database.DisposeAsync();
         }
     }
@@ -165,7 +211,7 @@ public sealed class ModelTests(ITestOutputHelper output)
         return value;
     }
 
-    private static void CheckIterator(StratumDb database, SortedDictionary<byte[], byte[]> model, Random random, Snapshot? snapshot = null)
+    internal static void CheckIterator(StratumDb database, SortedDictionary<byte[], byte[]> model, Random random, Snapshot? snapshot = null)
     {
         var options = new ReadOptions
         {
