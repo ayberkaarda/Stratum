@@ -6,6 +6,7 @@ using Stratum.Engine.Primitives.Comparers;
 
 namespace Stratum.Engine.Tests.MemTable;
 
+[Collection(AllocationTestGroup.Name)]
 public sealed class SkipListMemTableTests
 {
     private const int Seed = 2201;
@@ -286,13 +287,13 @@ public sealed class SkipListMemTableTests
             var current = new SkipListMemTable(InternalKeyComparer.Bytewise, 11);
             current.Add(1, EntryType.Put, "warm"u8, "up"u8);
             current.Reserve(Count, payload);
-            memory = current.ApproximateMemoryUsage;
+            memory = current.ReservedMemory;
             table = current;
             return i => current.Add((ulong)i + 2, EntryType.Put, keys[i], value);
         }, Count);
 
         Assert.Equal(0, allocated);
-        Assert.Equal(memory, table.ApproximateMemoryUsage);
+        Assert.Equal(memory, table.ReservedMemory);
         Assert.Equal(Count + 1, table.EntryCount);
         Assert.Equal(MemTableLookupResult.Found, table.Get(keys[4321], ulong.MaxValue, out ReadOnlySpan<byte> found));
         Assert.Equal(value, found.ToArray());
@@ -316,7 +317,7 @@ public sealed class SkipListMemTableTests
             var current = new SkipListMemTable(InternalKeyComparer.Bytewise, 12);
             current.Add(1, EntryType.Put, "warm"u8, "up"u8);
             current.Reserve(3, payload + 64);
-            memory = current.ApproximateMemoryUsage;
+            memory = current.ReservedMemory;
             table = current;
             return step =>
             {
@@ -336,7 +337,7 @@ public sealed class SkipListMemTableTests
         }, 3);
 
         Assert.Equal(0, allocated);
-        Assert.Equal(memory, table.ApproximateMemoryUsage);
+        Assert.Equal(memory, table.ReservedMemory);
         Assert.True(memory > maximumValue.Length + mediumValue.Length);
         Assert.Equal(MemTableLookupResult.Found, table.Get(bigKey, 3, out ReadOnlySpan<byte> value));
         Assert.True(value.SequenceEqual(mediumValue));
@@ -346,7 +347,7 @@ public sealed class SkipListMemTableTests
 
         // The rest of the region serves later entries without growth.
         table.Add(5, EntryType.Put, "n"u8, "rest"u8);
-        Assert.Equal(memory, table.ApproximateMemoryUsage);
+        Assert.Equal(memory, table.ReservedMemory);
     }
 
     [Fact]
@@ -405,10 +406,45 @@ public sealed class SkipListMemTableTests
         long nodes = 40_000L * 8 * sizeof(int);
         Assert.True(previous >= payload + nodes, $"usage {previous} below payload {payload} plus nodes {nodes}");
         Assert.True(previous < (payload + nodes) * 3, $"usage {previous} is not an estimate of {payload + nodes}");
-        Assert.True(previous > SkipListMemTable.SlabInts * sizeof(int) * 4L);
+        Assert.True(table.ReservedMemory > SkipListMemTable.SlabInts * sizeof(int) * 4L);
 
-        table.Reserve(100_000, 0);
-        Assert.True(table.ApproximateMemoryUsage > previous);
+        // Reserved capacity grows, but only used bytes count as usage.
+        long reserved = table.ReservedMemory;
+        table.Reserve(100_000, 1 << 22);
+        Assert.True(table.ReservedMemory > reserved);
+        Assert.Equal(previous, table.ApproximateMemoryUsage);
+    }
+
+    [Fact]
+    public void Memory_usage_counts_used_bytes_not_reserved_capacity()
+    {
+        const long Budget = 8 * 1024;
+        var table = new SkipListMemTable(InternalKeyComparer.Bytewise, 17);
+        long empty = table.ApproximateMemoryUsage;
+        Assert.True(empty < 256, $"empty usage {empty}");
+
+        table.Add(1, EntryType.Put, "k"u8, "v"u8);
+        long one = table.ApproximateMemoryUsage - empty;
+        Assert.InRange(one, 2 + (8 * sizeof(int)), 2 + (19 * sizeof(int)));
+        Assert.True(table.ReservedMemory >= 1 << 20);
+
+        // An 8 KiB write buffer holds many 16-byte entries although a whole arena chunk is reserved.
+        int count = 1;
+        while (table.ApproximateMemoryUsage < Budget)
+        {
+            count++;
+            table.Add((ulong)count, EntryType.Put, Encoding.ASCII.GetBytes($"key{count:D5}"), new byte[8]);
+        }
+
+        Assert.True(count >= 80, $"only {count} entries fit in {Budget} bytes");
+        Assert.True(table.ApproximateMemoryUsage < Budget + 128);
+
+        // A large reservation is not usage; consuming it is.
+        long before = table.ApproximateMemoryUsage;
+        table.Reserve(2, 1 << 21);
+        Assert.Equal(before, table.ApproximateMemoryUsage);
+        table.Add((ulong)count + 1, EntryType.Delete, "gone"u8, default);
+        Assert.InRange(table.ApproximateMemoryUsage - before, 4 + (8 * sizeof(int)), 4 + (19 * sizeof(int)));
     }
 
     [Fact]
