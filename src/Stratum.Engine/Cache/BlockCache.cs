@@ -26,6 +26,7 @@ internal sealed class BlockCache : IDisposable
     private readonly long _shardCapacity;
     private long _hits;
     private long _misses;
+    private long _pinnedBytes;
 
     /// <summary>Creates a cache.</summary>
     /// <param name="capacityBytes">The aggregate capacity in charged bytes; zero disables insertion.</param>
@@ -99,8 +100,18 @@ internal sealed class BlockCache : IDisposable
     /// <summary>Gets the number of lookups that found nothing.</summary>
     public long Misses => Volatile.Read(ref _misses);
 
+    /// <summary>
+    /// Gets the summed length of distinct tracked blocks that currently have at least one holder other than a cache
+    /// mapping (cache pins, transient reads and iterator positions).
+    /// </summary>
+    public long PinnedBytes => Volatile.Read(ref _pinnedBytes);
+
     /// <summary>Gets the number of lookups.</summary>
     public long Requests => Hits + Misses;
+
+    internal void TrackPinnedBlock(BlockBuffer block) => block.TrackPins(this);
+
+    internal void AddPinnedBytes(long delta) => Interlocked.Add(ref _pinnedBytes, delta);
 
     /// <summary>Looks up a block and pins it.</summary>
     /// <param name="fileNumber">The table file number.</param>
@@ -146,7 +157,13 @@ internal sealed class BlockCache : IDisposable
         Shard shard = _shards[ShardIndex(key)];
         lock (shard)
         {
-            if (shard.Disposed || shard.Map.ContainsKey(key) || !block.TryAddReference())
+            if (shard.Disposed || shard.Map.ContainsKey(key))
+            {
+                return false;
+            }
+
+            block.TrackPins(this);
+            if (!block.TryAddMappingReference())
             {
                 return false;
             }
@@ -268,7 +285,7 @@ internal sealed class BlockCache : IDisposable
             Unlink(entry);
             Map.Remove(entry.Key);
             ResidentBytes -= entry.Charge;
-            entry.Buffer.Release();
+            entry.Buffer.ReleaseMapping();
         }
 
         private void Unlink(Entry entry)

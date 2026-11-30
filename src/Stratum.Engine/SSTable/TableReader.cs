@@ -20,6 +20,24 @@ internal enum TableLookupResult
     NotFound, Found, Deleted
 }
 
+/// <summary>What one <see cref="TableReader.Get(ReadOnlySpan{byte}, ulong, IBufferWriter{byte}, bool, out TableLookupTrace)"/>
+/// touched, for read statistics.</summary>
+[Flags]
+internal enum TableLookupTrace : byte
+{
+    /// <summary>Nothing beyond the resident index was consulted.</summary>
+    None = 0,
+
+    /// <summary>The whole-key filter was consulted.</summary>
+    FilterChecked = 1,
+
+    /// <summary>The whole-key filter rejected the key, avoiding any index or data access.</summary>
+    FilterRejected = 2,
+
+    /// <summary>A data block was searched, from the cache or from the file.</summary>
+    DataBlockRead = 4,
+}
+
 /// <summary>Inner exception of a block read that failed while decoding compressed contents; carries the codec status.</summary>
 internal sealed class BlockDecodeException(BlockDecodeStatus status) : FormatException($"Block decoding failed: {status}.")
 {
@@ -309,6 +327,10 @@ internal sealed class TableReader : IDisposable
                 var block = BlockReader.Open(decoded.Memory, FileName, (long)handle.Offset);
                 block.Validate(kind is TableBlockKind.Data or TableBlockKind.Index ? _comparer : null, isDataBlock);
             }
+            if (isDataBlock)
+            {
+                _cache?.TrackPinnedBlock(decoded);
+            }
             if (isDataBlock && fillCache)
             {
                 _cache?.TryInsert(FileNumber, handle.Offset, decoded);
@@ -352,8 +374,20 @@ internal sealed class TableReader : IDisposable
         }
     }
 
-    public TableLookupResult Get(ReadOnlySpan<byte> userKey, ulong snapshotSequence, IBufferWriter<byte> destination, bool fillCache = true)
+    public TableLookupResult Get(ReadOnlySpan<byte> userKey, ulong snapshotSequence, IBufferWriter<byte> destination, bool fillCache = true) =>
+        Get(userKey, snapshotSequence, destination, fillCache, out _);
+
+    /// <summary>Looks up the newest version of <paramref name="userKey"/> visible at <paramref name="snapshotSequence"/>
+    /// and reports which filters and blocks the lookup touched.</summary>
+    /// <param name="userKey">The user key.</param>
+    /// <param name="snapshotSequence">The snapshot sequence.</param>
+    /// <param name="destination">Receives the value when found.</param>
+    /// <param name="fillCache">Whether a data block read on a miss enters the block cache.</param>
+    /// <param name="trace">The filters and blocks touched.</param>
+    /// <returns>The lookup result.</returns>
+    public TableLookupResult Get(ReadOnlySpan<byte> userKey, ulong snapshotSequence, IBufferWriter<byte> destination, bool fillCache, out TableLookupTrace trace)
     {
+        trace = TableLookupTrace.None;
         RequireAlive();
         ArgumentNullException.ThrowIfNull(destination);
         if (userKey.Length is < 1 or > InternalKey.MaxUserKeyLength)
@@ -361,9 +395,14 @@ internal sealed class TableReader : IDisposable
             throw new ArgumentException("Invalid user key length.", nameof(userKey));
         }
         ulong trailer = InternalKey.SeekTrailer(snapshotSequence);
-        if (KeyFilter != null && !KeyFilter.MayContain(userKey))
+        if (KeyFilter != null)
         {
-            return TableLookupResult.NotFound;
+            trace = TableLookupTrace.FilterChecked;
+            if (!KeyFilter.MayContain(userKey))
+            {
+                trace |= TableLookupTrace.FilterRejected;
+                return TableLookupResult.NotFound;
+            }
         }
         LookupScratch scratch = _lookupScratch ??= new();
         scratch.Index.SetComparer(_comparer);
@@ -377,6 +416,7 @@ internal sealed class TableReader : IDisposable
         }
         TableBlockHandle handle = DecodeHandle(scratch.Index.Value, (long)Footer.Index.Offset + scratch.Index.ValueOffset);
         BlockBuffer buffer = ReadBlock(handle, TableBlockKind.Data, fillCache);
+        trace |= TableLookupTrace.DataBlockRead;
         try
         {
             scratch.Data.Reset(BlockReader.Open(buffer.Memory, FileName, (long)handle.Offset).WithValidatedInternalKeys());

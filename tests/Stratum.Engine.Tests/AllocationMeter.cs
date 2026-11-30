@@ -64,7 +64,10 @@ internal static class AllocationMeter
             Name = "allocation-meter",
         };
 
-        thread.Start();
+        // Do not inherit test execution context, including AsyncLocal callbacks and framework scheduling state.
+        // A dedicated thread never services thread-pool work or timers; the isolated collection excludes listeners
+        // installed by other tests, whose synchronous instrument callbacks would otherwise run inside the loop.
+        thread.UnsafeStart();
         Assert.True(thread.Join(TimeSpan.FromMinutes(2)), "The measured loop did not finish.");
         if (failure is not null)
         {

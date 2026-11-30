@@ -7,6 +7,7 @@ using Stratum.Engine.SSTable.Compression;
 
 namespace Stratum.Engine.Tests.SSTable.Compression;
 
+[Collection(AllocationTestGroup.Name)]
 public sealed class BlockCompressorTests
 {
     private const int MaxBlock = TableFormat.MaxDataBlockContents;
@@ -366,9 +367,11 @@ public sealed class BlockCompressorTests
         byte[] bomb = RuntimeStream(type, new byte[16 * 1024 * 1024]);
         Assert.True(bomb.Length < 256 * 1024);
         byte[] destination = new byte[4096];
-        long before = GC.GetAllocatedBytesForCurrentThread();
-        Assert.Equal(BlockDecodeStatus.LengthMismatch, BlockCompressors.ForReading(type).TryDecompress(bomb, destination));
-        Assert.True(GC.GetAllocatedBytesForCurrentThread() - before < 1024 * 1024);
+        long allocated = AllocationMeter.MeasureSteadyState(_ =>
+        {
+            Assert.Equal(BlockDecodeStatus.LengthMismatch, BlockCompressors.ForReading(type).TryDecompress(bomb, destination));
+        }, 1);
+        Assert.True(allocated < 1024 * 1024);
     }
 
     [Theory]
