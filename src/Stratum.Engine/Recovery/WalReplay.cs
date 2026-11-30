@@ -8,12 +8,13 @@ using Stratum.Engine.Write;
 namespace Stratum.Engine.Recovery;
 
 /// <summary>
-/// Replays WAL segments into a MemTable under the recovery policy of FORMAT 5.4 and ARCHITECTURE 9 steps 3 to 5.
+/// Replays WAL segments, each into its own MemTable, under the recovery policy of FORMAT 5.4 and ARCHITECTURE 9
+/// steps 3 to 6.
 /// </summary>
 /// <remarks>
 /// <para>
 /// Every record passes log framing and then the complete payload validation of FORMAT 6.3 before any entry is applied.
-/// Across all segments, the first sequence of a record must exceed the last accepted sequence; a violation is mid-log
+/// Across all replayed segments, the first sequence of a record must exceed the last accepted sequence; a violation is mid-log
 /// corruption in earlier segments that fails replay with <see cref="StratumOptions.ParanoidChecks"/> and is reported and skipped
 /// otherwise.
 /// </para>
@@ -29,38 +30,19 @@ namespace Stratum.Engine.Recovery;
 /// </remarks>
 internal static class WalReplay
 {
-    /// <summary>Replays the given segments in ascending number order.</summary>
-    /// <param name="fileSystem">The file system.</param>
-    /// <param name="directory">The full database directory path.</param>
-    /// <param name="segments">The segments in ascending number order, with distinct numbers.</param>
-    /// <param name="writable">True when the last segment may be truncated and flushed.</param>
-    /// <param name="paranoidChecks">True when damage outside the last segment fails replay.</param>
-    /// <param name="table">The MemTable that receives the accepted records.</param>
+    /// <summary>Replays one segment into its own MemTable.</summary>
+    /// <param name="file">The open segment; it must be writable when <paramref name="writable"/> is true.</param>
+    /// <param name="name">The relative segment name used in findings and errors.</param>
+    /// <param name="last">True for the highest-numbered replayed segment, whose first defect ends replay.</param>
+    /// <param name="writable">True when the last segment is truncated at its first defect and flushed; ignored for
+    /// an earlier segment.</param>
+    /// <param name="paranoidChecks">True when damage in an earlier segment fails replay.</param>
+    /// <param name="table">The MemTable that receives the accepted records of this segment.</param>
     /// <param name="findings">Receives the findings in file order.</param>
-    /// <returns>The last accepted sequence, or 0 when no record was accepted.</returns>
+    /// <param name="lastSequence">The last sequence accepted by the segments replayed before this one, 0 for the
+    /// first; updated with the records accepted here.</param>
     /// <exception cref="StratumCorruptionException">Damage that the policy does not tolerate.</exception>
-    public static ulong Run(
-        IFileSystem fileSystem,
-        string directory,
-        IReadOnlyList<WalSegment> segments,
-        bool writable,
-        bool paranoidChecks,
-        SkipListMemTable table,
-        List<WalRecoveryFinding> findings)
-    {
-        ulong lastSequence = 0;
-        for (int index = 0; index < segments.Count; index++)
-        {
-            bool last = index == segments.Count - 1;
-            string name = segments[index].FileName;
-            using IRandomAccessFile file = fileSystem.OpenFile(Path.Combine(directory, name), writable: writable && last);
-            ReplaySegment(file, name, last, writable && last, paranoidChecks, table, findings, ref lastSequence);
-        }
-
-        return lastSequence;
-    }
-
-    private static void ReplaySegment(
+    public static void ReplaySegment(
         IRandomAccessFile file,
         string name,
         bool last,
@@ -70,6 +52,10 @@ internal static class WalReplay
         List<WalRecoveryFinding> findings,
         ref ulong lastSequence)
     {
+        ArgumentNullException.ThrowIfNull(file);
+        ArgumentNullException.ThrowIfNull(table);
+        ArgumentNullException.ThrowIfNull(findings);
+        writable &= last;
         long fileLength = file.Length;
         using var reader = new LogReader(file, name);
         long droppedOffset = -1;

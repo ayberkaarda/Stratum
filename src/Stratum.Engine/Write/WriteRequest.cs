@@ -5,13 +5,14 @@ internal sealed class WriteRequest
 {
     private int _finished;
 
-    private WriteRequest(byte[]? buffer, int length, int count, SyncMode mode)
+    private WriteRequest(byte[]? buffer, int length, int count, SyncMode mode, long startTimestamp)
     {
         Buffer = buffer;
         Length = length;
         Count = count;
         Mode = mode;
         IsFlush = buffer is null;
+        StartTimestamp = startTimestamp;
     }
 
     /// <summary>Gets the pooled buffer holding the representation, header included; null for a flush barrier or
@@ -30,6 +31,17 @@ internal sealed class WriteRequest
     /// <summary>Gets a value indicating whether this request is a flush barrier.</summary>
     public bool IsFlush { get; }
 
+    /// <summary>Gets the timestamp of the invocation that created the request, for the write latency.</summary>
+    public long StartTimestamp { get; }
+
+    /// <summary>Gets or sets the key and value bytes of the request, counted by the writer loop when it applies
+    /// the request.</summary>
+    public long UserBytes { get; set; }
+
+    /// <summary>Gets or sets the barrier boundary of a flush barrier: every MemTable whose WAL number is at most
+    /// this value must be installed as a table before the barrier is satisfied.</summary>
+    public ulong BarrierWalNumber { get; set; }
+
     /// <summary>Gets the completion observed by the caller; continuations never run on the writer loop.</summary>
     public TaskCompletionSource Completion { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
 
@@ -38,13 +50,14 @@ internal sealed class WriteRequest
     /// <param name="length">The representation length.</param>
     /// <param name="count">The number of operations; positive.</param>
     /// <param name="mode">The durability requirement.</param>
+    /// <param name="startTimestamp">The invocation timestamp.</param>
     /// <returns>The request.</returns>
-    public static WriteRequest ForBatch(byte[] buffer, int length, int count, SyncMode mode) =>
-        new(buffer, length, count, mode);
+    public static WriteRequest ForBatch(byte[] buffer, int length, int count, SyncMode mode, long startTimestamp) =>
+        new(buffer, length, count, mode, startTimestamp);
 
     /// <summary>Creates a flush barrier.</summary>
     /// <returns>The request.</returns>
-    public static WriteRequest ForFlush() => new(null, 0, 0, SyncMode.Always);
+    public static WriteRequest ForFlush() => new(null, 0, 0, SyncMode.Always, 0);
 
     /// <summary>Marks the request as finished.</summary>
     /// <returns>True for the first call only, so a request is completed and releases its permits once.</returns>

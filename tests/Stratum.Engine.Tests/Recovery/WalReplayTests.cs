@@ -36,8 +36,11 @@ public sealed class WalReplayTests
         Assert.Equal(4UL, reopened.VisibleSequence);
         Assert.Equal("2", Get(reopened, "a"));
         Assert.Null(Get(reopened, "b"));
-        Assert.True(fileSystem.FileExists(LogPath(path, 3)));
-        Assert.False(fileSystem.FileExists(LogPath(path, 4)));
+        // The last segment stays active across reopens; every writable open installs a fresh manifest and the
+        // replaced ones are collected.
+        Assert.Equal([1UL], reopened.DescribeCurrentVersion().LiveWalNumbers);
+        Assert.Equal(["000001.log"], FilesOfKind(fileSystem, path, DatabaseFileKind.Log));
+        Assert.Equal(["MANIFEST-000006"], FilesOfKind(fileSystem, path, DatabaseFileKind.Manifest));
         Assert.Empty(reopened.RecoveryFindings);
     }
 
@@ -46,6 +49,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         long[] offsets = WriteLog(fileSystem, path, 1,
             Record(1, ("a", "1")), Record(2, ("b", "2")), Record(3, ("c", new string('c', 300))));
         string log = LogPath(path, 1);
@@ -64,7 +68,7 @@ public sealed class WalReplayTests
             Assert.Equal("2", Get(db, "b"));
             Assert.Null(Get(db, "c"));
             Assert.Equal(offsets[2], ReadFile(fileSystem, log).Length);
-            Assert.True(fileSystem.FileExists(LogPath(path, 2)));
+            Assert.Equal([1UL], db.DescribeCurrentVersion().LiveWalNumbers);
 
             await PutAsync(db, "c", "new");
         }
@@ -80,6 +84,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         long[] offsets = WriteLog(fileSystem, path, 1, Record(1, ("a", "1")), Record(2, ("b", "2")), Record(3, ("c", "3")));
         string log = LogPath(path, 1);
         Overwrite(fileSystem, log, offsets[1] + 7 + 13, [0xFF]);
@@ -138,17 +143,20 @@ public sealed class WalReplayTests
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
 
+        SeedManifest(fileSystem, path, 1, highestNumber: 2);
         // The damaged record spans two blocks, so the reader resynchronizes at the next block and finds record 3.
         long[] offsets = WriteLog(fileSystem, path, 1,
             Record(1, ("a", "1")), Record(2, ("b", new string('b', 40000))), Record(3, ("c", "3")));
         WriteLog(fileSystem, path, 2, Record(4, ("d", "4")));
         Overwrite(fileSystem, LogPath(path, 1), offsets[1] + 7 + 13, [0xFF]);
+        fileSystem.CreateFile(Path.Combine(path, "LOCK")).Dispose();
+        string[] filesBefore = fileSystem.ListFiles(path);
 
         StratumCorruptionException corruption = await Assert.ThrowsAsync<StratumCorruptionException>(
             () => OpenAsync(fileSystem, path).AsTask());
         Assert.Equal("000001.log", corruption.FileName);
         Assert.Equal(offsets[1], corruption.Offset);
-        Assert.False(fileSystem.FileExists(LogPath(path, 3)));
+        Assert.Equal(filesBefore, fileSystem.ListFiles(path));
 
         await using StratumDb db = await OpenAsync(fileSystem, path, new StratumOptions { ParanoidChecks = false });
         WalRecoveryFinding finding = Assert.Single(db.RecoveryFindings);
@@ -165,6 +173,7 @@ public sealed class WalReplayTests
         string path = NewPath();
         byte[] zeroCount = new byte[12];
         zeroCount[0] = 9;
+        SeedManifest(fileSystem, path, 1, highestNumber: 2);
         long[] offsets = WriteLog(fileSystem, path, 1,
             Record(1, ("a", "1")), zeroCount, zeroCount, Record(2, ("d", "4")), Record(3, ("e", new string('e', 40000))));
         WriteLog(fileSystem, path, 2, Record(4, ("f", "6")));
@@ -183,6 +192,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1, highestNumber: 2);
         long[] offsets = WriteLog(fileSystem, path, 1,
             Record(1, ("a", "1")), Record(1, ("b", "2")), Record(2, ("c", "3")), Record(2, ("d", "4")));
 
@@ -201,7 +211,11 @@ public sealed class WalReplayTests
             (db.RecoveryFindings[1].Offset, db.RecoveryFindings[1].DiscardedBytes, db.RecoveryFindings[1].Truncated));
         Assert.Equal(["a", "c", "e"], Keys(db));
         Assert.Equal(3UL, db.VisibleSequence);
-        Assert.Equal(offsets[4], ReadFile(fileSystem, LogPath(path, 1)).Length);
+        // The salvaged earlier segment was flushed to a table; LogNumber moved past it, so it was collected.
+        VersionDescription version = db.DescribeCurrentVersion();
+        Assert.Equal(2UL, version.LogNumber);
+        Assert.Single(version.Files);
+        Assert.False(fileSystem.FileExists(LogPath(path, 1)));
     }
 
     [Theory]
@@ -213,6 +227,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         long[] offsets = WriteLog(fileSystem, path, 1,
             Record(1, ("a", "1")), Record(1, ("b", "2")), Record(2, ("c", "3")));
         fileSystem.CreateFile(Path.Combine(path, "LOCK")).Dispose();
@@ -234,6 +249,7 @@ public sealed class WalReplayTests
         string path = NewPath();
         byte[] zeroCount = new byte[12];
         zeroCount[0] = 9;
+        SeedManifest(fileSystem, path, 1, highestNumber: 2);
         long[] earlier = WriteLog(fileSystem, path, 1, Record(1, ("a", "1")), zeroCount, Record(2, ("b", "2")));
         long[] last = WriteLog(fileSystem, path, 2, Record(3, ("c", "3")), zeroCount, Record(4, ("d", "4")));
 
@@ -256,25 +272,68 @@ public sealed class WalReplayTests
     }
 
     [Theory]
-    [InlineData("CURRENT")]
-    [InlineData("MANIFEST-000001")]
     [InlineData("000002.sst")]
-    [InlineData("000003.dbtmp")]
-    public async Task Recognized_files_outside_the_write_ahead_log_fail_open(string name)
+    [InlineData("000003.log")]
+    public async Task Missing_current_beside_data_is_corruption_and_nothing_is_touched(string name)
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
-        WriteLog(fileSystem, path, 1, Record(1, ("a", "1")));
-        fileSystem.CreateFile(Path.Combine(path, name)).Dispose();
+        WriteLog(fileSystem, path, 1);
+        WriteLog(fileSystem, path, name, Record(1, ("a", "1")));
+        fileSystem.CreateFile(Path.Combine(path, "MANIFEST-000004")).Dispose();
+        fileSystem.CreateFile(Path.Combine(path, "LOCK")).Dispose();
+        string[] before = fileSystem.ListFiles(path);
 
         StratumCorruptionException corruption = await Assert.ThrowsAsync<StratumCorruptionException>(
             () => OpenAsync(fileSystem, path).AsTask());
-        Assert.Equal(name, corruption.FileName);
-        Assert.Null(corruption.Offset);
+        Assert.Equal("CURRENT", corruption.FileName);
+        Assert.Contains(name, corruption.Message, StringComparison.Ordinal);
+        await Assert.ThrowsAsync<StratumCorruptionException>(
+            () => OpenAsync(fileSystem, path, new StratumOptions { ReadOnly = true }).AsTask());
+        Assert.Equal(before, fileSystem.ListFiles(path));
+    }
 
-        fileSystem.DeleteFile(Path.Combine(path, name));
-        await using StratumDb db = await OpenAsync(fileSystem, path);
-        Assert.Equal("1", Get(db, "a"));
+    [Fact]
+    public async Task Interrupted_creation_is_cleaned_up_and_initialized_only_when_creation_is_allowed()
+    {
+        var fileSystem = new InMemoryFileSystem();
+        string path = NewPath();
+        WriteLog(fileSystem, path, 6);
+        WriteLog(fileSystem, path, "MANIFEST-000004", Record(1, ("a", "1")));
+        fileSystem.CreateFile(Path.Combine(path, "000005.dbtmp")).Dispose();
+        fileSystem.CreateFile(Path.Combine(path, "LOCK")).Dispose();
+        string[] before = fileSystem.ListFiles(path);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => OpenAsync(fileSystem, path, new StratumOptions { CreateIfMissing = false }).AsTask());
+        await Assert.ThrowsAsync<InvalidOperationException>(
+            () => OpenAsync(fileSystem, path, new StratumOptions { ReadOnly = true }).AsTask());
+        Assert.Equal(before, fileSystem.ListFiles(path));
+        fileSystem.CreateFile(Path.Combine(path, "notes.txt")).Dispose();
+        before = fileSystem.ListFiles(path);
+
+        // An unrelated file is outside the interrupted-creation whitelist: corruption, and nothing is touched.
+        StratumCorruptionException corruption = await Assert.ThrowsAsync<StratumCorruptionException>(
+            () => OpenAsync(fileSystem, path).AsTask());
+        Assert.Equal("CURRENT", corruption.FileName);
+        Assert.Contains("notes.txt", corruption.Message, StringComparison.Ordinal);
+        Assert.Equal(before, fileSystem.ListFiles(path));
+        fileSystem.DeleteFile(Path.Combine(path, "notes.txt"));
+
+        await using (StratumDb db = await OpenAsync(fileSystem, path))
+        {
+            // Staging files are removed and their numbers are never reused.
+            VersionDescription version = db.DescribeCurrentVersion();
+            Assert.Equal(7UL, version.LogNumber);
+            Assert.Equal(8UL, version.ManifestNumber);
+            Assert.Equal(["000007.log"], FilesOfKind(fileSystem, path, DatabaseFileKind.Log));
+            Assert.Equal(["MANIFEST-000008"], FilesOfKind(fileSystem, path, DatabaseFileKind.Manifest));
+            Assert.Empty(FilesOfKind(fileSystem, path, DatabaseFileKind.Temporary));
+            await PutAsync(db, "k", "v");
+        }
+
+        await using StratumDb reopened = await OpenAsync(fileSystem, path);
+        Assert.Equal("v", Get(reopened, "k"));
     }
 
     [Fact]
@@ -282,6 +341,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 7);
         WriteLog(fileSystem, path, 7, Record(1, ("a", "1")));
         fileSystem.CreateFile(Path.Combine(path, "notes.txt")).Dispose();
         fileSystem.CreateFile(Path.Combine(path, "12.log")).Dispose();
@@ -293,7 +353,7 @@ public sealed class WalReplayTests
 
         Assert.True(fileSystem.FileExists(Path.Combine(path, "notes.txt")));
         Assert.True(fileSystem.FileExists(Path.Combine(path, "12.log")));
-        Assert.True(fileSystem.FileExists(LogPath(path, 8)));
+        Assert.Equal(["000007.log"], FilesOfKind(fileSystem, path, DatabaseFileKind.Log));
     }
 
     [Fact]
@@ -301,6 +361,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         long[] offsets = WriteLog(fileSystem, path, "0000001.log", Record(1, ("a", "1")), Record(2, ("b", "2")));
         Truncate(fileSystem, Path.Combine(path, "0000001.log"), offsets[2] - 1);
 
@@ -309,7 +370,7 @@ public sealed class WalReplayTests
             WalRecoveryFinding finding = Assert.Single(db.RecoveryFindings);
             Assert.Equal(("0000001.log", offsets[1], true), (finding.FileName, finding.Offset, finding.Truncated));
             Assert.Equal("1", Get(db, "a"));
-            Assert.True(fileSystem.FileExists(LogPath(path, 2)));
+            Assert.Equal(["0000001.log"], FilesOfKind(fileSystem, path, DatabaseFileKind.Log));
         }
 
         WriteLog(fileSystem, path, 1, Record(3, ("c", "3")));
@@ -324,6 +385,7 @@ public sealed class WalReplayTests
     {
         var fileSystem = new InMemoryFileSystem();
         string path = NewPath();
+        SeedManifest(fileSystem, path, 1);
         WriteLog(fileSystem, path, long.MaxValue, Record(1, ("a", "1")));
         fileSystem.CreateFile(Path.Combine(path, "LOCK")).Dispose();
 

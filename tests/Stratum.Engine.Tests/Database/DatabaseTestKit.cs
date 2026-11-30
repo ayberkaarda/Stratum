@@ -2,6 +2,7 @@ using System.Buffers;
 using System.Text;
 using Stratum.Engine.IO;
 using Stratum.Engine.Primitives;
+using Stratum.Engine.Version;
 using Stratum.Engine.Wal;
 using Stratum.Engine.Write;
 
@@ -65,6 +66,38 @@ internal static class DatabaseTestKit
         Assert.True(batch.TryCopyTo(record, out _, out _));
         WriteBatchFormat.WriteHeader(record, firstSequence, (uint)count);
         return record;
+    }
+
+    /// <summary>
+    /// Writes a snapshot manifest and CURRENT whose LogNumber is <paramref name="logNumber"/>, so WAL segments written
+    /// with <see cref="WriteLog(InMemoryFileSystem, string, long, byte[][])"/> form an existing database. File
+    /// numbers up to <paramref name="highestNumber"/> stay free for those segments.
+    /// </summary>
+    internal static void SeedManifest(InMemoryFileSystem fileSystem, string directory, long logNumber,
+        long highestNumber = 0)
+    {
+        fileSystem.CreateDirectory(directory);
+        using var versions = VersionSet.CreateEmpty(fileSystem, directory, new StratumOptions());
+        versions.MarkFileNumberUsed((ulong)Math.Max(logNumber, highestNumber));
+        versions.ApplyRecovered(new VersionEdit { LogNumber = (ulong)logNumber });
+        versions.WriteSnapshotManifest();
+    }
+
+    /// <summary>Gets the names of the recognized files of <paramref name="kind"/> in the directory.</summary>
+    internal static List<string> FilesOfKind(IFileSystem fileSystem, string directory, DatabaseFileKind kind)
+    {
+        var names = new List<string>();
+        foreach (string file in fileSystem.ListFiles(directory))
+        {
+            string name = Path.GetFileName(file);
+            if (DatabaseFileNames.TryParse(name, out DatabaseFileKind parsed, out _) && parsed == kind)
+            {
+                names.Add(name);
+            }
+        }
+
+        names.Sort(StringComparer.Ordinal);
+        return names;
     }
 
     /// <summary>Writes a durable segment and returns the start offset of each record plus the final length.</summary>
@@ -178,20 +211,24 @@ internal sealed class CrashedDatabase(StratumDb db) : IAsyncDisposable
     }
 }
 
-/// <summary>A pass-through file system whose WAL writes can be held at a gate to stall the writer loop.</summary>
-internal sealed class GatedFileSystem(InMemoryFileSystem inner) : IFileSystem, IDisposable
+/// <summary>A pass-through file system whose writes (and optionally reads) can be held at a gate.</summary>
+/// <param name="inner">The wrapped file system.</param>
+/// <param name="gatedPath">Selects the gated files; null gates every file.</param>
+/// <param name="gateReads">True to gate reads of the selected files instead of their writes.</param>
+internal sealed class GatedFileSystem(InMemoryFileSystem inner, Func<string, bool>? gatedPath = null, bool gateReads = false)
+    : IFileSystem, IDisposable
 {
     private readonly ManualResetEventSlim _gate = new(true);
     private readonly SemaphoreSlim _blocked = new(0);
 
     internal InMemoryFileSystem Inner { get; } = inner;
 
-    /// <summary>Makes every following log write wait until <see cref="Open"/>.</summary>
+    /// <summary>Makes every following gated operation wait until <see cref="Open"/>.</summary>
     internal void Close() => _gate.Reset();
 
     internal void Open() => _gate.Set();
 
-    /// <summary>Waits until a log write is held at the closed gate.</summary>
+    /// <summary>Waits until a gated operation is held at the closed gate.</summary>
     internal Task WaitForBlockedWriteAsync() => _blocked.WaitAsync(TestContext.Current.CancellationToken);
 
     public void Dispose()
@@ -202,9 +239,9 @@ internal sealed class GatedFileSystem(InMemoryFileSystem inner) : IFileSystem, I
 
     public void CreateDirectory(string path) => Inner.CreateDirectory(path);
     public bool FileExists(string path) => Inner.FileExists(path);
-    public IRandomAccessFile CreateFile(string path) => new GatedFile(this, Inner.CreateFile(path));
+    public IRandomAccessFile CreateFile(string path) => new GatedFile(this, path, Inner.CreateFile(path));
     public IRandomAccessFile OpenFile(string path, bool writable = false, bool inspection = false) =>
-        new GatedFile(this, Inner.OpenFile(path, writable, inspection));
+        new GatedFile(this, path, Inner.OpenFile(path, writable, inspection));
     public void RenameFile(string source, string destination, bool replace = false) =>
         Inner.RenameFile(source, destination, replace);
     public void DeleteFile(string path) => Inner.DeleteFile(path);
@@ -212,8 +249,13 @@ internal sealed class GatedFileSystem(InMemoryFileSystem inner) : IFileSystem, I
     public void SyncDirectory(string directory) => Inner.SyncDirectory(directory);
     public IDisposable AcquireLock(string directory, bool readOnly = false) => Inner.AcquireLock(directory, readOnly);
 
-    private void Pass()
+    private void Pass(string path, bool read)
     {
+        if (read != gateReads || !(gatedPath?.Invoke(path) ?? true))
+        {
+            return;
+        }
+
         if (!_gate.IsSet)
         {
             _blocked.Release();
@@ -221,14 +263,19 @@ internal sealed class GatedFileSystem(InMemoryFileSystem inner) : IFileSystem, I
         }
     }
 
-    private sealed class GatedFile(GatedFileSystem owner, IRandomAccessFile file) : IRandomAccessFile
+    private sealed class GatedFile(GatedFileSystem owner, string path, IRandomAccessFile file) : IRandomAccessFile
     {
         public long Length => file.Length;
-        public int Read(Span<byte> destination, long offset) => file.Read(destination, offset);
+
+        public int Read(Span<byte> destination, long offset)
+        {
+            owner.Pass(path, read: true);
+            return file.Read(destination, offset);
+        }
 
         public void Write(ReadOnlySpan<byte> source, long offset)
         {
-            owner.Pass();
+            owner.Pass(path, read: false);
             file.Write(source, offset);
         }
 
