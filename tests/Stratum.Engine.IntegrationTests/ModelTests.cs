@@ -5,30 +5,37 @@ namespace Stratum.Engine.IntegrationTests;
 
 public sealed class ModelTests(ITestOutputHelper output)
 {
-    // Add each reproduced failure as an InlineData case on Regression_seed_matches_reference_model.
-    public static TheoryData<int> RegressionSeeds => [17, 104729, 8675309];
+    // Add reproduced seeds here; CI seeds are listed separately.
+    public static IReadOnlyList<int> RegressionSeeds => [];
 
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(17)]
     [InlineData(104729)]
     [InlineData(8675309)]
-    public Task Seed_matches_reference_model(int seed) => RunAsync(seed);
+    public Task Seed_matches_reference_model(int seed) => RunAsync(seed).WaitAsync(TestContext.Current.CancellationToken);
 
-    [Theory]
-    [MemberData(nameof(RegressionSeeds))]
-    public Task Regression_seed_matches_reference_model(int seed) => RunAsync(seed);
+    [Fact(Timeout = 45000)]
+    public async Task Regression_seeds_match_reference_model()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        foreach (int seed in RegressionSeeds) { await RunAsync(seed); }
+    }
 
     private async Task RunAsync(int seed)
     {
         output.WriteLine($"Seed: {seed}");
+        await IntegrationSupport.AssertVersionHistoryAsync(seed);
+        await IntegrationSupport.AssertObsoleteWalAsync(seed);
         int operations = ReadRunCount();
         output.WriteLine($"Operation count: {operations}");
         var random = new Random(seed);
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("model-" + seed.ToString(CultureInfo.InvariantCulture));
         SortedDictionary<byte[], byte[]> model = IntegrationSupport.NewModel();
-        StratumOptions options = IntegrationSupport.Options();
-        StratumDb database = await StratumDb.OpenAsync(path, options, fileSystem, ct: TestContext.Current.CancellationToken);
+        StratumOptions options = IntegrationSupport.SmallOptions();
+        StratumDb database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), 512, ct: TestContext.Current.CancellationToken);
+        Snapshot? snapshot = null;
+        SortedDictionary<byte[], byte[]>? retained = null;
         ulong sequence = 0;
         int step = -1;
         try
@@ -36,7 +43,7 @@ public sealed class ModelTests(ITestOutputHelper output)
             for (step = 0; step < operations; step++)
             {
                 byte[] key = Key(random);
-                switch (random.Next(10))
+                switch (random.Next(13))
                 {
                     case 0:
                     case 1:
@@ -88,9 +95,28 @@ public sealed class ModelTests(ITestOutputHelper output)
                         await database.FlushAsync(ct: TestContext.Current.CancellationToken);
                         break;
                     case 9:
+                        if (snapshot is not null)
+                        {
+                            CheckIterator(database, retained!, random, snapshot);
+                            snapshot.Dispose();
+                            snapshot = null;
+                        }
+
                         await database.DisposeAsync();
-                        database = await StratumDb.OpenAsync(path, options, fileSystem, ct: TestContext.Current.CancellationToken);
+                        database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), 512, ct: TestContext.Current.CancellationToken);
                         IntegrationSupport.AssertState(database, model);
+                        break;
+                    case 10:
+                        snapshot?.Dispose();
+                        snapshot = database.AcquireSnapshot();
+                        retained = new SortedDictionary<byte[], byte[]>(model, ByteArrayComparer.Instance);
+                        break;
+                    case 11:
+                        if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); }
+                        break;
+                    case 12:
+                        await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
+                        if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); }
                         break;
                 }
 
@@ -99,8 +125,11 @@ public sealed class ModelTests(ITestOutputHelper output)
             }
 
             IntegrationSupport.AssertState(database, model);
+            if (snapshot is not null) { CheckIterator(database, retained!, random, snapshot); snapshot.Dispose(); snapshot = null; }
+            await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
+            Assert.Contains(database.DescribeCurrentVersion().Files, file => file.Level > 0);
             await database.DisposeAsync();
-            database = await StratumDb.OpenAsync(path, options, fileSystem, ct: TestContext.Current.CancellationToken);
+            database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
             IntegrationSupport.AssertState(database, model);
             Assert.Equal(sequence, database.VisibleSequence);
         }
@@ -110,6 +139,7 @@ public sealed class ModelTests(ITestOutputHelper output)
         }
         finally
         {
+            snapshot?.Dispose();
             await database.DisposeAsync();
         }
     }
@@ -135,10 +165,11 @@ public sealed class ModelTests(ITestOutputHelper output)
         return value;
     }
 
-    private static void CheckIterator(StratumDb database, SortedDictionary<byte[], byte[]> model, Random random)
+    private static void CheckIterator(StratumDb database, SortedDictionary<byte[], byte[]> model, Random random, Snapshot? snapshot = null)
     {
         var options = new ReadOptions
         {
+            Snapshot = snapshot,
             LowerBound = random.Next(2) == 0 ? (ReadOnlyMemory<byte>?)null : Key(random),
             UpperBound = random.Next(2) == 0 ? (ReadOnlyMemory<byte>?)null : Key(random),
             Prefix = random.Next(2) == 0 ? (ReadOnlyMemory<byte>?)null : new byte[] { (byte)random.Next(4) },
@@ -153,7 +184,17 @@ public sealed class ModelTests(ITestOutputHelper output)
         }
 
         using StratumIterator iterator = database.CreateIterator(options);
-        Assert.Equal(database.VisibleSequence, iterator.SnapshotSequence);
+        Assert.Equal(snapshot?.Sequence ?? database.VisibleSequence, iterator.SnapshotSequence);
+        for (int prefixIndex = 0; prefixIndex < 4; prefixIndex++)
+        {
+            for (int keyIndex = 0; keyIndex < 16; keyIndex++)
+            {
+                byte[] key = [(byte)prefixIndex, (byte)keyIndex];
+                var destination = new System.Buffers.ArrayBufferWriter<byte>();
+                Assert.Equal(model.TryGetValue(key, out byte[]? expectedValue), database.TryGet(key, destination, new ReadOptions { Snapshot = snapshot }));
+                if (expectedValue is not null) { Assert.Equal(expectedValue, destination.WrittenSpan.ToArray()); }
+            }
+        }
         iterator.SeekToFirst();
         for (int i = 0; i < expected.Count; i++)
         {

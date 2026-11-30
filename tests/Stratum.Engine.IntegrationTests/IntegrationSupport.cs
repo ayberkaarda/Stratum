@@ -1,10 +1,136 @@
 using System.Buffers;
 using Stratum.Engine.IO;
+using Stratum.Engine.Primitives.Comparers;
+using Stratum.Engine.SSTable;
 
 namespace Stratum.Engine.IntegrationTests;
 
 internal static class IntegrationSupport
 {
+    internal static async Task AssertVersionHistoryAsync(int seed)
+    {
+        var fileSystem = new InMemoryFileSystem();
+        await using StratumDb database = await StratumDb.OpenAsync(MemoryPath("history-" + seed),
+            SmallOptions() with { MemTableBytes = 1024 * 1024, L0CompactionTrigger = 6, Level1Bytes = 1024 * 1024 },
+            fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
+        byte[] key = [0x40];
+        byte[] deleted = [0x41];
+        await database.PutAsync(key, new byte[] { 1 }, ct: TestContext.Current.CancellationToken);
+        await database.PutAsync(deleted, new byte[] { 1 }, ct: TestContext.Current.CancellationToken);
+        await database.CompactRangeAsync(null, null, TestContext.Current.CancellationToken);
+        Assert.Contains(database.DescribeCurrentVersion().Files, file => file.Level > 1);
+        await database.PutAsync(key, new byte[] { 2 }, ct: TestContext.Current.CancellationToken);
+        await database.FlushAsync(TestContext.Current.CancellationToken);
+        using Snapshot snapshot = database.AcquireSnapshot();
+        await database.PutAsync(key, new byte[] { 3 }, ct: TestContext.Current.CancellationToken);
+        await database.DeleteAsync(deleted, ct: TestContext.Current.CancellationToken);
+        await database.FlushAsync(TestContext.Current.CancellationToken);
+        Assert.True(database.DescribeCurrentVersion().Files.Count(file => file.Level == 0) >= 2);
+        Assert.Equal(new byte[] { 3 }, Get(database, key));
+        Assert.Null(Get(database, deleted));
+        await database.CompactRangeAsync(null, null, TestContext.Current.CancellationToken);
+        Assert.Equal(new byte[] { 3 }, Get(database, key));
+        Assert.Null(Get(database, deleted));
+        SortedDictionary<byte[], byte[]> retained = NewModel();
+        retained[key] = [2];
+        retained[deleted] = [1];
+        using StratumIterator iterator = database.CreateIterator(new ReadOptions { Snapshot = snapshot });
+        iterator.SeekToFirst();
+        foreach (KeyValuePair<byte[], byte[]> pair in retained)
+        {
+            Assert.True(iterator.IsValid);
+            Assert.Equal(pair.Key, iterator.Key.ToArray());
+            Assert.Equal(pair.Value, iterator.Value.ToArray());
+            Assert.Equal(pair.Value, Get(database, pair.Key, new ReadOptions { Snapshot = snapshot }));
+            iterator.Next();
+        }
+        Assert.False(iterator.IsValid);
+    }
+
+    internal static async Task AssertObsoleteWalAsync(int seed)
+    {
+        var fileSystem = new InMemoryFileSystem();
+        string path = MemoryPath("obsolete-" + seed);
+        string obsolete;
+        byte[] bytes;
+        ulong logNumber;
+        await using (StratumDb database = await StratumDb.OpenAsync(path, SmallOptions(), fileSystem.CreateCrashSession(), 512,
+            manualCollection: true, ct: TestContext.Current.CancellationToken))
+        {
+            using WriteBatch first = WalCrashTests.Batch(0);
+            await database.WriteAsync(first, new WriteOptions { SyncMode = SyncMode.Always }, TestContext.Current.CancellationToken);
+            obsolete = LastLog(fileSystem, path);
+            bytes = ReadAll(fileSystem, obsolete);
+            await database.FlushAsync(TestContext.Current.CancellationToken);
+            using WriteBatch second = WalCrashTests.Batch(1);
+            await database.WriteAsync(second, new WriteOptions { SyncMode = SyncMode.Always }, TestContext.Current.CancellationToken);
+            await database.FlushAsync(TestContext.Current.CancellationToken);
+            logNumber = database.DescribeCurrentVersion().LogNumber;
+            Assert.True(ulong.Parse(Path.GetFileNameWithoutExtension(obsolete), System.Globalization.CultureInfo.InvariantCulture) < logNumber);
+        }
+        // Reproduce a partially completed collection pass: the oldest segment remains,
+        // while the later retired segment containing its deletion has been removed.
+        foreach (string file in fileSystem.ListFiles(path))
+        {
+            if (file != obsolete && file.EndsWith(".log", StringComparison.Ordinal)
+                && ulong.Parse(Path.GetFileNameWithoutExtension(file), System.Globalization.CultureInfo.InvariantCulture) < logNumber)
+            {
+                fileSystem.DeleteFile(file);
+            }
+        }
+        // Reproduce the durable namespace immediately before obsolete WAL collection.
+        if (!fileSystem.FileExists(obsolete))
+        {
+            using IRandomAccessFile file = fileSystem.CreateFile(obsolete);
+            file.Write(bytes, 0);
+            file.FlushToDisk();
+            fileSystem.SyncDirectory(path);
+        }
+        fileSystem.SyncDirectory(path);
+        fileSystem.Crash();
+        await using StratumDb recovered = await StratumDb.OpenAsync(path, SmallOptions() with { ReadOnly = true },
+            fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
+        WalCrashTests.AssertPrefix(recovered, 2, 2);
+    }
+
+    internal static StratumOptions SmallOptions(SyncMode mode = SyncMode.None) => Options(mode) with
+    {
+        MemTableBytes = 8 * 1024,
+        TargetFileBytes = 4 * 1024,
+        Level1Bytes = 8 * 1024,
+        LevelSizeMultiplier = 2,
+        L0CompactionTrigger = 2,
+        DataBlockBytes = 512,
+        Compression = BlockCompression.None,
+        WriteSlowdown = TimeSpan.Zero,
+    };
+
+    internal static void AssertLiveTables(StratumDb database, IFileSystem fileSystem, string path)
+    {
+        // Call with a read-only session so collection cannot race the description.
+        var comparer = new InternalKeyComparer(BytewiseKeyComparer.Instance);
+        foreach (FileDescription description in database.DescribeCurrentVersion().Files)
+        {
+            string name = description.Number.ToString("D6", System.Globalization.CultureInfo.InvariantCulture) + ".sst";
+            string filePath = Path.Combine(path, name);
+            Assert.True(fileSystem.FileExists(filePath), $"Referenced table {name} is missing.");
+            using IRandomAccessFile file = fileSystem.OpenFile(filePath);
+            Assert.Equal(description.SizeBytes, file.Length);
+            using var table = TableReader.Open(file, name, description.Number, comparer, new FixedPrefixExtractor(), null);
+            using TableIterator iterator = table.CreateIterator(false);
+            byte[]? previous = null;
+            for (iterator.SeekToFirst(); iterator.IsValid; iterator.Next())
+            {
+                byte[] key = iterator.Key.ToArray();
+                if (previous is not null) { Assert.True(comparer.Compare(previous, key) < 0, $"Unordered table {name}."); }
+                previous = key;
+                Assert.InRange(iterator.Trailer >> 8, description.SmallestSequence, description.LargestSequence);
+            }
+
+            Assert.NotNull(previous);
+        }
+    }
+
     internal static StratumOptions Options(SyncMode mode = SyncMode.None) => new()
     {
         SyncMode = mode,
@@ -16,10 +142,10 @@ internal static class IntegrationSupport
 
     internal static SortedDictionary<byte[], byte[]> NewModel() => new(ByteArrayComparer.Instance);
 
-    internal static byte[]? Get(StratumDb database, byte[] key)
+    internal static byte[]? Get(StratumDb database, byte[] key, ReadOptions? options = null)
     {
         var destination = new ArrayBufferWriter<byte>();
-        return database.TryGet(key, destination) ? destination.WrittenSpan.ToArray() : null;
+        return database.TryGet(key, destination, options) ? destination.WrittenSpan.ToArray() : null;
     }
 
     internal static void AssertState(StratumDb database, SortedDictionary<byte[], byte[]> model)

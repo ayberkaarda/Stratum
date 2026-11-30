@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using Stratum.Engine.IO;
 using Stratum.Engine.Recovery;
 using Stratum.Engine.Write;
@@ -6,16 +7,17 @@ namespace Stratum.Engine.IntegrationTests;
 
 public sealed class WalCrashTests(ITestOutputHelper output)
 {
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(SyncMode.None, false)]
     [InlineData(SyncMode.None, true)]
     [InlineData(SyncMode.Interval, false)]
     [InlineData(SyncMode.Interval, true)]
     public async Task Successful_barrier_requires_the_entire_prefix_after_crash(SyncMode mode, bool close)
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath($"barrier-{mode}-{close}");
-        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem,
+        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         try
         {
@@ -31,18 +33,19 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         }
         finally { await DisposeAfterCrashAsync(database); }
 
-        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         AssertPrefix(recovered, 3, 3);
     }
 
-    [Fact]
+    [Fact(Timeout = 45000)]
     public async Task Interval_sync_establishes_a_required_crash_prefix()
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("interval-prefix");
         var options = new StratumOptions { SyncMode = SyncMode.Interval, SyncInterval = TimeSpan.FromMilliseconds(5), PrefixExtractor = new FixedPrefixExtractor() };
-        StratumDb database = await StratumDb.OpenAsync(path, options, fileSystem, ct: TestContext.Current.CancellationToken);
+        StratumDb database = await StratumDb.OpenAsync(path, options, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         try
         {
             using WriteBatch batch = Batch(0);
@@ -69,12 +72,12 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         }
         finally { await DisposeAfterCrashAsync(database); }
 
-        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         AssertPrefix(recovered, 1, 1);
     }
 
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(false, false, false, false)]
     [InlineData(true, false, false, false)]
     [InlineData(false, true, false, false)]
@@ -83,9 +86,10 @@ public sealed class WalCrashTests(ITestOutputHelper output)
     [InlineData(false, true, true, true)]
     public async Task Mixed_concurrent_group_acknowledges_only_after_the_strongest_mode(bool alwaysFirst, bool crash, bool flush, bool after)
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var fileSystem = new InMemoryFileSystem();
         string path = IntegrationSupport.MemoryPath("mixed-group-" + alwaysFirst);
-        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         using var release = new ManualResetEventSlim();
         var entered = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -142,27 +146,28 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             foreach (WriteBatch batch in batches) { batch.Dispose(); }
         }
 
-        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+        await using StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         int prefix = AssertPrefix(recovered, 4, crash ? 0 : 4);
         Assert.True(prefix is 0 or 1 or 4, "Recovery exposed part of the three-batch group.");
     }
 
-    private static async Task DisposeAfterCrashAsync(StratumDb database)
+    internal static async Task DisposeAfterCrashAsync(StratumDb database)
     {
         Exception? failure = await Record.ExceptionAsync(() => database.DisposeAsync().AsTask());
         if (failure is not null) { Assert.True(ContainsCrash(failure), $"Unexpected disposal failure: {failure}"); }
     }
 
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(false)]
     [InlineData(true)]
     public async Task Recovery_of_crash_damage_survives_another_crash_at_every_mutating_boundary(bool pages)
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         string path = IntegrationSupport.MemoryPath("double-crash-" + pages);
         InMemoryFileSystem baseline = await DamagedStateAsync(path, pages);
         baseline.ClearBoundaries();
-        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), baseline,
+        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), baseline.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken))
         {
             AssertPrefix(recovered, 1, 1);
@@ -176,20 +181,27 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             occurrences.TryGetValue(boundary, out int occurrence);
             occurrences[boundary] = ++occurrence;
             InMemoryFileSystem fileSystem = await DamagedStateAsync(path, pages);
+            int matches = 0;
+            bool selected = false;
             fileSystem.InjectFault(boundary.Operation, occurrence, boundary.Timing, crash: true,
-                pathPredicate: candidate => candidate == boundary.Path);
+                pathPredicate: candidate =>
+                {
+                    if (candidate != boundary.Path) { return false; }
+                    selected = ++matches == occurrence;
+                    return true;
+                });
             StratumDb? interrupted = null;
             Exception? failure = await Record.ExceptionAsync(async () =>
             {
-                interrupted = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+                interrupted = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
                     ct: TestContext.Current.CancellationToken);
                 await interrupted.DisposeAsync();
             });
-            Assert.NotNull(failure);
-            Assert.True(ContainsCrash(failure), $"Second crash at {boundary}: {failure}");
+            Assert.True(selected, $"Second crash boundary was not reached: {boundary} #{occurrence}");
+            if (failure is not null) { Assert.True(ContainsCrash(failure), $"Second crash at {boundary}: {failure}"); }
             fileSystem.ClearFault();
             if (interrupted is not null) { await DisposeAfterCrashAsync(interrupted); }
-            await using StratumDb final = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+            await using StratumDb final = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
                 ct: TestContext.Current.CancellationToken);
             AssertPrefix(final, 1, 1);
         }
@@ -200,7 +212,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
     private static async Task<InMemoryFileSystem> DamagedStateAsync(string path, bool pages)
     {
         var fileSystem = new InMemoryFileSystem();
-        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem,
+        StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(),
             ct: TestContext.Current.CancellationToken);
         try
         {
@@ -226,12 +238,15 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         return fileSystem;
     }
 
-    [Theory]
+    [Theory(Timeout = 45000)]
     [InlineData(SyncMode.Always)]
     [InlineData(SyncMode.Interval)]
     [InlineData(SyncMode.None)]
     public async Task Every_storage_boundary_preserves_atomic_batch_prefix(SyncMode mode)
     {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var elapsed = Stopwatch.StartNew();
+        int runs = 0;
         string path = IntegrationSupport.MemoryPath("crash-" + mode);
         var baseline = new InMemoryFileSystem();
         await PrepareAsync(baseline, path);
@@ -254,7 +269,6 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             Assert.Contains(boundaries, boundary => boundary.Operation == operation && boundary.Timing == FaultTiming.After);
         }
 
-        output.WriteLine($"Mode {mode}: {boundaries.Count} boundaries (Before and After), 10 damage variants per boundary.");
         var occurrences = new Dictionary<FileSystemBoundary, int>();
         foreach (FileSystemBoundary boundary in boundaries)
         {
@@ -262,19 +276,24 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             occurrences[boundary] = ++occurrence;
             foreach ((string name, CrashOptions damage) in DamageVariants(baseline, path))
             {
-                output.WriteLine($"{mode}: {boundary.Operation}/{boundary.Timing}/{Path.GetFileName(boundary.Path)} #{occurrence}; {name}");
-                await CheckCrashAsync(path, mode, boundary, occurrence, damage);
+                runs++;
+                try { await CheckCrashAsync(path, mode, boundary, occurrence, damage); }
+                catch (Exception error)
+                {
+                    throw new InvalidOperationException($"{mode}: {boundary.Operation}/{boundary.Timing}/{Path.GetFileName(boundary.Path)} #{occurrence}; {name}", error);
+                }
             }
         }
+        output.WriteLine($"{mode}: {boundaries.Count} boundaries, {runs} crash recoveries, {elapsed.Elapsed.TotalSeconds:F2}s.");
     }
 
     private static bool IsCrashBoundary(FileSystemOperation operation) => operation is
         FileSystemOperation.Write or FileSystemOperation.Flush or FileSystemOperation.Create or
-        FileSystemOperation.Truncate or FileSystemOperation.SyncDirectory;
+        FileSystemOperation.Truncate or FileSystemOperation.Rename or FileSystemOperation.Delete or FileSystemOperation.SyncDirectory;
 
     private static async Task PrepareAsync(InMemoryFileSystem fileSystem, string path)
     {
-        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             Assert.Equal(0UL, database.VisibleSequence);
         }
@@ -282,7 +301,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         IntegrationSupport.AppendDamagedTail(fileSystem, IntegrationSupport.LastLog(fileSystem, path));
     }
 
-    private static IEnumerable<(string Name, CrashOptions Damage)> DamageVariants(InMemoryFileSystem baseline, string path)
+    internal static IEnumerable<(string Name, CrashOptions Damage)> DamageVariants(InMemoryFileSystem baseline, string path)
     {
         yield return ("drop-unsynced", new CrashOptions());
         foreach (int bytes in new[] { 1, 6, 19, 32775 })
@@ -296,7 +315,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         var files = new HashSet<string>(StringComparer.Ordinal);
         foreach (FileSystemBoundary boundary in baseline.Boundaries)
         {
-            if (boundary.Operation == FileSystemOperation.Create && boundary.Path.EndsWith(".log", StringComparison.Ordinal))
+            if (boundary.Operation == FileSystemOperation.Create)
             {
                 files.Add(boundary.Path);
             }
@@ -305,7 +324,11 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         // The prepared segment predates the recorded workload boundaries.
         foreach (string name in baseline.ListFiles(path))
         {
-            if (name.EndsWith(".log", StringComparison.Ordinal)) { files.Add(Path.Combine(path, name)); }
+            if (name.EndsWith(".log", StringComparison.Ordinal) || name.EndsWith(".sst", StringComparison.Ordinal) ||
+                name.EndsWith(".dbtmp", StringComparison.Ordinal) || name.StartsWith("MANIFEST-", StringComparison.Ordinal))
+            {
+                files.Add(Path.Combine(path, name));
+            }
         }
 
         Assert.NotEmpty(files);
@@ -323,6 +346,37 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         yield return ("page-seed-104729", new CrashOptions(ReorderUnsyncedPages: true, Seed: 104729));
     }
 
+    [Fact(Timeout = 45000)]
+    public void Page_masks_resolve_only_files_present_at_the_crash_boundary()
+    {
+        TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
+        var fileSystem = new InMemoryFileSystem();
+        string path = IntegrationSupport.MemoryPath("damage-paths");
+        fileSystem.CreateDirectory(path);
+        string missing = Path.Combine(path, "000001.log");
+        string created = Path.Combine(path, "000099.log");
+        var damage = new CrashOptions(Files: new Dictionary<string, FileCrashOptions>
+        {
+            [missing] = new(Pages: new HashSet<int> { 0 }),
+        });
+        CrashOptions? resolved = null;
+        fileSystem.InjectFault(FileSystemOperation.Create, timing: FaultTiming.After, crash: true,
+            crashDamageFactory: () => resolved = ResolveDamage(fileSystem, path, damage));
+        Assert.Throws<SimulatedCrashException>(() => fileSystem.CreateFile(created));
+        Assert.NotNull(resolved);
+        Assert.Equal(created, Assert.Single(resolved.Files!).Key);
+    }
+
+    internal static CrashOptions ResolveDamage(InMemoryFileSystem fileSystem, string path, CrashOptions damage)
+    {
+        if (damage.Files is null) { return damage; }
+        FileCrashOptions plan = damage.Files.Values.First();
+        var files = new Dictionary<string, FileCrashOptions>(StringComparer.Ordinal);
+        foreach (string file in fileSystem.ListFiles(path)) { files.Add(file, plan); }
+        Assert.NotEmpty(files);
+        return damage with { Files = files };
+    }
+
     private static async Task CheckCrashAsync(string path, SyncMode mode, FileSystemBoundary boundary,
         int occurrence, CrashOptions damage)
     {
@@ -331,7 +385,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         fileSystem.ClearBoundaries();
         int matchingCalls = 0;
         bool crashSelected = false;
-        fileSystem.InjectFault(boundary.Operation, occurrence, boundary.Timing, crash: true, damage: damage,
+        fileSystem.InjectFault(boundary.Operation, occurrence, boundary.Timing, crash: true, damage: damage, crashDamageFactory: () => ResolveDamage(fileSystem, path, damage),
             pathPredicate: candidate =>
             {
                 if (!string.Equals(candidate, boundary.Path, StringComparison.Ordinal)) { return false; }
@@ -349,7 +403,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
 
         int readOnlyPrefix;
         StratumOptions readOnly = new() { ReadOnly = true, PrefixExtractor = new FixedPrefixExtractor() };
-        await using (StratumDb inspection = await StratumDb.OpenAsync(path, readOnly, fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb inspection = await StratumDb.OpenAsync(path, readOnly, fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             readOnlyPrefix = AssertPrefix(inspection, progress.Attempted, progress.RequiredPrefix);
         }
@@ -357,7 +411,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         string lastLog = IntegrationSupport.LastLog(fileSystem, path);
         long lengthBefore = IntegrationSupport.ReadAll(fileSystem, lastLog).Length;
         int prefix;
-        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken))
+        await using (StratumDb recovered = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken))
         {
             prefix = AssertPrefix(recovered, progress.Attempted, progress.RequiredPrefix);
             Assert.Equal(readOnlyPrefix, prefix);
@@ -372,16 +426,17 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             Assert.Equal(discarded, lengthBefore - IntegrationSupport.ReadAll(fileSystem, lastLog).Length);
         }
 
-        await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem, ct: TestContext.Current.CancellationToken);
+        await using StratumDb reopened = await StratumDb.OpenAsync(path, IntegrationSupport.Options(), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
         Assert.Equal(prefix, AssertPrefix(reopened, prefix, prefix));
         Assert.Empty(reopened.RecoveryFindings);
+        ulong previousSequence = reopened.VisibleSequence;
         byte[] probe = [0xff, 0xff];
         await reopened.PutAsync(probe, new byte[] { 0x5a }, new WriteOptions { SyncMode = SyncMode.Always }, ct: TestContext.Current.CancellationToken);
         Assert.Equal(new byte[] { 0x5a }, IntegrationSupport.Get(reopened, probe));
-        Assert.Equal((ulong)(prefix * 5 + 1), reopened.VisibleSequence);
+        Assert.Equal(previousSequence + 1, reopened.VisibleSequence);
     }
 
-    private static bool ContainsCrash(Exception error)
+    internal static bool ContainsCrash(Exception error)
     {
         for (Exception? current = error; current is not null; current = current.InnerException)
         {
@@ -397,7 +452,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         StratumDb? database = null;
         try
         {
-            database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem, ct: TestContext.Current.CancellationToken);
+            database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
             if (hasCrashed?.Invoke() == true) { return; }
             for (int i = 0; i < 6; i++)
             {
@@ -408,7 +463,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
                     await closing.DisposeAsync();
                     if (hasCrashed?.Invoke() == true) { return; }
                     progress.RequiredPrefix = 3;
-                    database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem, ct: TestContext.Current.CancellationToken);
+                    database = await StratumDb.OpenAsync(path, IntegrationSupport.Options(mode), fileSystem.CreateCrashSession(), ct: TestContext.Current.CancellationToken);
                     if (hasCrashed?.Invoke() == true) { return; }
                 }
 
@@ -428,6 +483,28 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             await database.FlushAsync(ct: TestContext.Current.CancellationToken);
             if (hasCrashed?.Invoke() == true) { return; }
             progress.RequiredPrefix = progress.Attempted;
+            // The flush publishes before asynchronous WAL collection finishes. Drain that pass
+            // so shutdown scheduling cannot change the boundary occurrence matrix.
+            ulong liveLog = database.DescribeCurrentVersion().LogNumber;
+            DateTime deadline = DateTime.UtcNow.AddSeconds(5);
+            while (true)
+            {
+                bool obsolete = false;
+                foreach (string name in fileSystem.ListFiles(path))
+                {
+                    if (name.EndsWith(".log", StringComparison.Ordinal) &&
+                        ulong.TryParse(Path.GetFileNameWithoutExtension(name), out ulong number) && number < liveLog)
+                    {
+                        obsolete = true;
+                    }
+                }
+
+                if (hasCrashed?.Invoke() == true) { return; }
+                if (!obsolete) { break; }
+                Assert.True(DateTime.UtcNow < deadline, "Obsolete WAL collection did not finish.");
+                await Task.Delay(1, TestContext.Current.CancellationToken);
+            }
+
             StratumDb last = database;
             database = null;
             await last.DisposeAsync();
@@ -438,7 +515,7 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         }
     }
 
-    private static WriteBatch Batch(int index)
+    internal static WriteBatch Batch(int index)
     {
         var batch = new WriteBatch();
         byte[] dataKey = [(byte)index, 0];
@@ -451,18 +528,22 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         return batch;
     }
 
-    private static byte[] Payload(int index)
+    internal static byte[] Payload(int index)
     {
         byte[] bytes = new byte[index is 1 or 4 ? 70000 : 37];
         new Random(12345 + index).NextBytes(bytes);
         return bytes;
     }
 
-    private static int AssertPrefix(StratumDb database, int maximum, int minimum)
+    internal static int AssertPrefix(StratumDb database, int maximum, int minimum)
     {
         Assert.Equal(0UL, database.VisibleSequence % 5);
-        int prefix = checked((int)(database.VisibleSequence / 5));
+        // A synced manifest may preserve assigned sequences from an unsynced suffix.
+        // Durable markers identify the data prefix independently of that high-water mark.
+        int prefix = 0;
+        while (prefix < maximum && IntegrationSupport.Get(database, [(byte)prefix, 1]) is not null) { prefix++; }
         Assert.InRange(prefix, minimum, maximum);
+        Assert.True(database.VisibleSequence >= (ulong)(prefix * 5));
         SortedDictionary<byte[], byte[]> model = IntegrationSupport.NewModel();
         for (int i = 0; i < prefix; i++)
         {
