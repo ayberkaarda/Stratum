@@ -36,11 +36,13 @@ namespace Stratum;
 /// sequence for later reads. All members are thread-safe; iterator instances are single-consumer.
 /// </para>
 /// </remarks>
-public sealed class StratumDb : IAsyncDisposable
+public sealed partial class StratumDb : IAsyncDisposable
 {
     private const string RecoveryOperation = "recovery";
 
     private readonly StratumOptions _options;
+    private readonly IFileSystem _fileSystem;
+    private readonly string _directory;
     private readonly IDisposable _lock;
     private readonly VersionSet _versions;
     private readonly BlockCache _blockCache;
@@ -74,6 +76,8 @@ public sealed class StratumDb : IAsyncDisposable
         RecoveredDatabase recovered, bool manualCollection)
     {
         _options = options;
+        _fileSystem = fileSystem;
+        _directory = directory;
         _lock = databaseLock;
         _versions = recovered.Versions;
         _findings = recovered.Findings;
