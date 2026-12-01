@@ -14,3 +14,4 @@
 | 0010 | Platform Durability on Unix and Windows | Accepted |
 | 0011 | Avalonia for Stratum Studio | Accepted |
 | 0012 | Unsafe Code in Primitives | Accepted |
+| 0013 | Custom-Drawn Charts in Stratum Studio | Accepted |

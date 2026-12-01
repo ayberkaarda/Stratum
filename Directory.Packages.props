@@ -29,8 +29,6 @@
     <PackageVersion Include="Avalonia.Themes.Fluent" Version="12.2.0" />
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />
     <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <!-- ScottPlot.Avalonia 5.1.59 declares Avalonia >= 12.0.0 and Avalonia.Skia >= 12.0.0 for net8.0 and net10.0. -->
-    <PackageVersion Include="ScottPlot.Avalonia" Version="5.1.59" />
   </ItemGroup>
 
   <ItemGroup Label="Tests">
