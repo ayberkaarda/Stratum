@@ -69,6 +69,8 @@ internal sealed class WriteQueue : IAsyncDisposable
         Channel.CreateUnbounded<WriteRequest>(new UnboundedChannelOptions { SingleReader = true });
     private readonly SemaphoreSlim _requestPermits;
     private readonly ByteBudget _bytes;
+    private readonly WriteRequestPool _requestPool;
+    private readonly WakeSignal _wake = new();
     private readonly SemaphoreSlim _syncGate = new(1, 1);
     private readonly Lock _gate = new();
     private readonly List<WriteRequest> _group = [];
@@ -139,6 +141,7 @@ internal sealed class WriteQueue : IAsyncDisposable
         _capacity = options.WriteQueueCapacity;
         _requestPermits = new SemaphoreSlim(options.WriteQueueCapacity, options.WriteQueueCapacity);
         _bytes = new ByteBudget(options.WriteQueueBytes);
+        _requestPool = new WriteRequestPool(options.WriteQueueCapacity);
         _channel = Channel.CreateBounded<WriteRequest>(new BoundedChannelOptions(options.WriteQueueCapacity)
         {
             SingleReader = true,
@@ -247,6 +250,7 @@ internal sealed class WriteQueue : IAsyncDisposable
         {
             // The control channel is unbounded, so the write completes at once.
             _controls.Writer.TryWrite(request);
+            _wake.Set();
         }
         finally
         {
@@ -254,7 +258,7 @@ internal sealed class WriteQueue : IAsyncDisposable
         }
 
         // The writer loop keeps ownership of an accepted barrier; cancellation only abandons the wait.
-        await request.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await request.Completion!.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         return request.BarrierWalNumber;
     }
 
@@ -277,13 +281,14 @@ internal sealed class WriteQueue : IAsyncDisposable
         try
         {
             _controls.Writer.TryWrite(request);
+            _wake.Set();
         }
         finally
         {
             ExitAdmission();
         }
 
-        await request.Completion.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await request.Completion!.Task.WaitAsync(cancellationToken).ConfigureAwait(false);
         return request.SyncBoundary;
     }
 
@@ -313,6 +318,7 @@ internal sealed class WriteQueue : IAsyncDisposable
             await drained.Task.ConfigureAwait(false);
             _channel.Writer.Complete();
             _controls.Writer.Complete();
+            _wake.Set();
             await _loop.ConfigureAwait(false);
             _timer.Dispose();
             await _timerLoop.ConfigureAwait(false);
@@ -371,24 +377,48 @@ internal sealed class WriteQueue : IAsyncDisposable
     private static StratumException CreateBackgroundFailure(Exception error) => new(
         StratumErrorCode.BackgroundFailure, "The database stopped accepting writes after an earlier failure.", error);
 
-    private async ValueTask SubmitCoreAsync(
+    /// <summary>Admits a request and returns its outcome. When admission completes synchronously (a free permit,
+    /// free bytes and room in the channel), the returned task is the pooled request itself and nothing is
+    /// allocated.</summary>
+    private ValueTask SubmitCoreAsync(
         WriteBatch? batch, EntryType type, ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> value, int count,
         int encodedSize, SyncMode mode, CancellationToken cancellationToken)
     {
         long started = EngineMetrics.GetTimestamp();
-        EnterAdmission();
+        try
+        {
+            EnterAdmission();
+        }
+        catch (Exception error)
+        {
+            return ValueTask.FromException(error);
+        }
+
+        ValueTask<WriteRequest> admission =
+            AdmitAsync(batch, type, key, value, count, encodedSize, mode, started, cancellationToken);
+        if (admission.IsCompletedSuccessfully)
+        {
+            ValueTask outcome = admission.Result.Task;
+            ExitAdmission();
+            return outcome;
+        }
+
+        return CompleteAdmissionAsync(admission);
+    }
+
+    private async ValueTask CompleteAdmissionAsync(ValueTask<WriteRequest> admission)
+    {
         WriteRequest request;
         try
         {
-            request = await AdmitAsync(batch, type, key, value, count, encodedSize, mode, started, cancellationToken)
-                .ConfigureAwait(false);
+            request = await admission.ConfigureAwait(false);
         }
         finally
         {
             ExitAdmission();
         }
 
-        await request.Completion.Task.ConfigureAwait(false);
+        await request.Task.ConfigureAwait(false);
     }
 
     private async ValueTask<WriteRequest> AdmitAsync(
@@ -412,8 +442,9 @@ internal sealed class WriteQueue : IAsyncDisposable
                 throw new InvalidOperationException("The batch was modified while it was being written.");
             }
 
-            var request = WriteRequest.ForBatch(buffer, encodedSize, count, mode, started);
+            WriteRequest request = _requestPool.Rent(buffer, encodedSize, count, mode, started);
             await _channel.Writer.WriteAsync(request, cancellationToken).ConfigureAwait(false);
+            _wake.Set();
             return request;
         }
         catch
@@ -540,7 +571,9 @@ internal sealed class WriteQueue : IAsyncDisposable
                         return;
                     }
 
-                    await WaitForWorkAsync(null, includeWrites: true).ConfigureAwait(false);
+                    // Every admission signals the wake after its enqueue, so work that arrives after the checks above
+                    // ends this wait; the wait allocates nothing.
+                    await _wake.WaitAsync().ConfigureAwait(false);
                     continue;
                 }
 
@@ -606,11 +639,19 @@ internal sealed class WriteQueue : IAsyncDisposable
     /// Every wait also ends for control work, a failure or shutdown, which skips the rest of a slowdown.</summary>
     private async ValueTask AdmitHeadAsync(ChannelReader<WriteRequest> reader)
     {
-        Task changed = _versions.Changed.Next;
         reader.TryPeek(out WriteRequest? head);
         if (CurrentFailure() is null)
         {
             StallAction action = _stall.Evaluate(out TimeSpan delay);
+            Task changed = Task.CompletedTask;
+            if (action is StallAction.Wait or StallAction.Delay)
+            {
+                // The change signal is observed only under pressure, so an unstalled write allocates no wait task.
+                // It is read before evaluating again, so a pulse in between ends the wait below.
+                changed = _versions.Changed.Next;
+                action = _stall.Evaluate(out delay);
+            }
+
             if (action == StallAction.Wait)
             {
                 await WaitForWorkAsync(changed, includeWrites: false).ConfigureAwait(false);
@@ -740,6 +781,7 @@ internal sealed class WriteQueue : IAsyncDisposable
                 Finish(request, CreateFailure(cause, error));
             }
 
+            _group.Clear();
             return;
         }
 
@@ -766,6 +808,9 @@ internal sealed class WriteQueue : IAsyncDisposable
         {
             Finish(request, stopped is null ? null : CreateBackgroundFailure(stopped));
         }
+
+        // Finished requests return to their pool once their callers observe them; the loop drops its references.
+        _group.Clear();
     }
 
     private void Apply(ReadOnlySpan<byte> record, ulong first)
@@ -1054,23 +1099,16 @@ internal sealed class WriteQueue : IAsyncDisposable
             return;
         }
 
-        if (error is null)
+        if (!request.IsFlush)
         {
-            if (!request.IsFlush)
+            if (error is null)
             {
                 _services.Metrics?.RecordWrite(EngineMetrics.ElapsedSeconds(request.StartTimestamp), request.Count,
                     request.UserBytes);
             }
 
-            request.Completion.TrySetResult();
-        }
-        else
-        {
-            request.Completion.TrySetException(error);
-        }
-
-        if (!request.IsFlush)
-        {
+            // A pooled request may be reused as soon as its caller observes the outcome, so everything it holds is
+            // released before it is completed.
             byte[]? buffer = request.TakeBuffer();
             if (buffer is not null)
             {
@@ -1080,6 +1118,8 @@ internal sealed class WriteQueue : IAsyncDisposable
             _bytes.Release(request.Length);
             _requestPermits.Release();
         }
+
+        request.Complete(error);
     }
 }
 

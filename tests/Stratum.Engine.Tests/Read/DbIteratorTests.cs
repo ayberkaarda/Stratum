@@ -477,6 +477,66 @@ public sealed class DbIteratorTests
         finally { view.Release(); }
     }
 
+    [Fact]
+    public void SeeksWithinOneLevelFileReuseItsCursorAndSeeksAcrossFilesStayCorrect()
+    {
+        using var fixture = new ReadFixture();
+        fixture.Table(1, 1, new ReadFixture.Entry("a", 1, "a"), new ReadFixture.Entry("b", 2, "b"),
+            new ReadFixture.Entry("c", 3, "c"));
+        fixture.Table(1, 2, new ReadFixture.Entry("m", 4, "m"), new ReadFixture.Entry("n", 5, "n"));
+        fixture.Table(1, 3, new ReadFixture.Entry("x", 6, "x"));
+        ReadView view = fixture.View();
+        try
+        {
+            using DbIterator iterator = fixture.Iterator(view);
+            string[] targets = ["b", "a", "c", "n", "m", "d", "b", "x", "y", "n", "a", "o", "c"];
+            string?[] expected = ["b", "a", "c", "n", "m", "m", "b", "x", null, "n", "a", "x", "c"];
+            for (int round = 0; round < 3; round++)
+            {
+                for (int index = 0; index < targets.Length; index++)
+                {
+                    iterator.Seek(Encoding.UTF8.GetBytes(targets[index]));
+                    if (expected[index] is { } key)
+                    {
+                        AssertEntry(iterator, key);
+                    }
+                    else
+                    {
+                        Assert.False(iterator.IsValid);
+                    }
+                }
+
+                iterator.SeekForPrev("l"u8);
+                AssertEntry(iterator, "c");
+                iterator.Next();
+                AssertEntry(iterator, "m");
+                iterator.SeekForPrev("z"u8);
+                AssertEntry(iterator, "x");
+                iterator.Prev();
+                AssertEntry(iterator, "n");
+            }
+
+            byte[] first = Encoding.UTF8.GetBytes("a");
+            byte[] second = Encoding.UTF8.GetBytes("c");
+            int wrong = 0;
+            long allocated = AllocationMeter.MeasureSteadyState(i =>
+            {
+                iterator.Seek((i & 1) == 0 ? first : second);
+                if (!iterator.IsValid)
+                {
+                    wrong++;
+                }
+            }, 1_000);
+
+            Assert.Equal(0, allocated);
+            Assert.Equal(0, wrong);
+        }
+        finally
+        {
+            view.Release();
+        }
+    }
+
     private static ReadFixture Populated()
     {
         var fixture = new ReadFixture();

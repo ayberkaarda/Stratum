@@ -11,16 +11,37 @@ namespace Stratum.Engine.Version;
 /// while (true) { Task next = signal.Next; if (Done()) break; await next.WaitAsync(ct); }
 /// </code>
 /// Continuations run asynchronously, never inline on the pulsing thread. All members are thread-safe and lock-free.
+/// The task is created on first observation, so a pulse that nobody waits for (for example the publication of every
+/// write group) allocates nothing.
 /// </remarks>
 internal sealed class ChangeSignal
 {
-    private TaskCompletionSource _source = CreateSource();
+    private TaskCompletionSource? _source;
 
     /// <summary>Gets the task that completes at the next <see cref="Pulse"/>.</summary>
-    public Task Next => Volatile.Read(ref _source).Task;
+    public Task Next
+    {
+        get
+        {
+            while (true)
+            {
+                if (Volatile.Read(ref _source) is { } current)
+                {
+                    return current.Task;
+                }
 
-    /// <summary>Completes the current <see cref="Next"/> task and starts a new one.</summary>
-    public void Pulse() => Interlocked.Exchange(ref _source, CreateSource()).TrySetResult();
+                TaskCompletionSource created = CreateSource();
+                if (Interlocked.CompareExchange(ref _source, created, null) is null)
+                {
+                    return created.Task;
+                }
+            }
+        }
+    }
+
+    /// <summary>Completes the current <see cref="Next"/> task, if one was observed; later observers receive a new
+    /// one.</summary>
+    public void Pulse() => Interlocked.Exchange(ref _source, null)?.TrySetResult();
 
     private static TaskCompletionSource CreateSource() => new(TaskCreationOptions.RunContinuationsAsynchronously);
 }
