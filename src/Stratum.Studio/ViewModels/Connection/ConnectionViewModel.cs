@@ -21,6 +21,7 @@ internal sealed partial class ConnectionViewModel : PageViewModel, IDisposable
     private readonly TimeProvider _time;
     private CancellationTokenSource? _probeCancellation;
     private long _probeId;
+    private long _optionsSessionId;
     public Task ProbeTask { get; private set; } = Task.CompletedTask;
     private bool _disposed;
     public ObservableCollection<RecentDatabaseItemViewModel> RecentDatabases { get; } = [];
@@ -97,6 +98,11 @@ internal sealed partial class ConnectionViewModel : PageViewModel, IDisposable
     private void SessionChanged(object? sender, EventArgs args)
     {
         SessionState = _session.Status.State;
+        if (_session.Status.IsOpen && _session.Status.Session is { } session && session.SessionId != _optionsSessionId)
+        {
+            _optionsSessionId = session.SessionId;
+            Options.Load(_session.Options);
+        }
         PendingWork work = _session.Status.ClosingWork;
         ClosingText = SessionState == SessionState.Closing ? $"Draining {work.WriteRequests} pending writes \u00b7 {work.ImmutableMemTables} immutable MemTable" : null;
         ErrorMessage = _session.Status.LastFailure?.Message ?? (_session as DatabaseSession)?.Notice;

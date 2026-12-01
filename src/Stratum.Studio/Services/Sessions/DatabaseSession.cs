@@ -142,7 +142,11 @@ internal sealed class DatabaseSession(IUiDispatcher dispatcher, IRecentDatabaseS
 
     private async Task RecordRecentAsync(RecentDatabase entry)
     {
-        try { await recent.RecordAsync(entry, CancellationToken.None); }
+        try
+        {
+            long size = await Task.Run(() => new DirectoryInfo(entry.DirectoryPath).EnumerateFiles().Sum(file => file.Length));
+            await recent.RecordAsync(entry with { SizeBytes = size }, CancellationToken.None);
+        }
         catch (Exception error) { Notice = "Recent databases could not be saved: " + error.Message; }
         if (recent is RecentDatabaseStore { LoadError: { } errorMessage }) { Notice = errorMessage; }
         await dispatcher.InvokeAsync(() => StatusChanged?.Invoke(this, EventArgs.Empty));
