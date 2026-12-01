@@ -1,0 +1,240 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Inspection"
+             x:Class="Stratum.Studio.Views.WalInspectorView"
+             x:DataType="vm:WalInspectorViewModel">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+    <DataTemplate DataType="vm:LogFileItemViewModel" x:DataType="vm:LogFileItemViewModel">
+      <Grid ColumnDefinitions="*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2" Margin="12,8">
+        <TextBlock Classes="mono" FontWeight="Medium" Text="{Binding Name}" TextTrimming="CharacterEllipsis" />
+        <TextBlock Grid.Column="1" Classes="number secondary" Text="{Binding SizeText}" />
+        <TextBlock Grid.Row="1" Classes="caption" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+        <ContentControl Grid.Row="1" Grid.Column="1" Content="{Binding State}" HorizontalAlignment="Right" />
+      </Grid>
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Styles>
+    <Style Selector="ListBox.files ListBoxItem">
+      <Setter Property="Height" Value="NaN" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="260" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Log files. -->
+    <Border Classes="panel">
+      <DockPanel>
+        <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="12,12,12,8">
+          <TextBlock Classes="title" Text="Log files" />
+          <Button Grid.Column="1" Classes="quiet compact" Content="Open…" Command="{Binding OpenFileCommand}" VerticalAlignment="Center" />
+        </Grid>
+        <TextBlock DockPanel.Dock="Bottom" Classes="caption" Margin="12" TextWrapping="Wrap"
+                   Text="Inspection never truncates or repairs. Live files are pinned through the session so cleanup cannot race the inspector." />
+        <Border DockPanel.Dock="Bottom" Classes="divider" />
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="12,8,12,4">
+              <TextBlock Classes="caption" Text="{Binding LiveCaption}" />
+            </Border>
+            <ListBox Name="LiveFiles" Classes="files" Theme="{StaticResource Table}" ItemsSource="{Binding LiveFiles}" SelectedItem="{Binding SelectedFile}" />
+            <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="12,12,12,4"
+                    IsVisible="{Binding !!StandaloneFiles.Count}">
+              <TextBlock Classes="caption" Text="Opened standalone, read-only" />
+            </Border>
+            <ListBox Name="StandaloneFiles" Classes="files" Theme="{StaticResource Table}" ItemsSource="{Binding StandaloneFiles}" SelectedItem="{Binding SelectedFile}" />
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <Panel Grid.Column="1">
+      <!-- Nothing selected. -->
+      <Border Classes="panel" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
+              IsVisible="{Binding State, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:InspectorState.Empty}}">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="subtitle" Text="Inspect a log file" />
+          <TextBlock Classes="secondary" TextWrapping="Wrap"
+                     Text="Pick a live WAL segment or the manifest on the left, or open any .log or MANIFEST file, including files of a database that is not open." />
+          <Button Classes="primary" Content="Open file…" Command="{Binding OpenFileCommand}" HorizontalAlignment="Left" />
+          <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                     IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Border>
+
+      <Grid RowDefinitions="Auto,Auto,*,Auto" RowSpacing="12"
+            IsVisible="{Binding State, Converter={x:Static conv:EnumMismatchConverter.Instance}, ConverterParameter={x:Static vm:InspectorState.Empty}}">
+        <!-- Headline: what recovery would do. -->
+        <Border Classes="panel" Padding="14,12">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="10" RowSpacing="6">
+            <ContentControl Content="{Binding HeadlineBadge}" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="subtitle" Text="{Binding Headline}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+            <Button Grid.Column="2" Content="Export findings" Command="{Binding ExportFindingsCommand}" />
+            <Button Name="VerifyButton" Grid.Column="3" Classes="primary" Content="Verify again" Command="{Binding VerifyCommand}" />
+            <TextBlock Grid.Row="1" Grid.ColumnSpan="4" Classes="caption" Text="{Binding HeadlineDetail}" TextWrapping="Wrap" />
+          </Grid>
+        </Border>
+
+        <!-- 32 KiB block map. -->
+        <Border Grid.Row="1" Classes="panel" Padding="14,12">
+          <StackPanel Spacing="10">
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+              <TextBlock Classes="strong" Text="32 KiB block map" />
+              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding BlockMapCaption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
+              <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14">
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Rectangle Width="12" Height="10" Fill="{DynamicResource Brush.Lsm.FileFill}" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption" Text="Full" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Rectangle Width="12" Height="10" Fill="{DynamicResource Brush.Text.Tertiary}" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption" Text="First / Middle / Last" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Rectangle Width="12" Height="10" Fill="{DynamicResource Brush.Accent}" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption" Text="Selected record" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <controls:HatchSwatch Width="12" Height="10" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption" Text="Tail padding" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Spacing="5">
+                  <Rectangle Width="12" Height="10" Fill="{DynamicResource Brush.State.Corruption}" VerticalAlignment="Center" />
+                  <TextBlock Classes="caption" Text="Torn" />
+                </StackPanel>
+              </StackPanel>
+            </Grid>
+            <ScrollViewer MaxHeight="204" HorizontalScrollBarVisibility="Disabled">
+              <controls:LogBlockMap Name="BlockMap" Segments="{Binding BlockMap}" SelectedRecordOrdinal="{Binding SelectedRecord, Converter={x:Static conv:RecordOrdinalConverter.Instance}}" />
+            </ScrollViewer>
+          </StackPanel>
+        </Border>
+
+        <!-- Records and batch contents. -->
+        <Grid Grid.Row="2" ColumnSpacing="12">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="*" />
+            <ColumnDefinition Width="*" />
+          </Grid.ColumnDefinitions>
+          <Border Classes="panel">
+            <DockPanel>
+              <StackPanel DockPanel.Dock="Top" Orientation="Horizontal" Spacing="10" Margin="14,12,14,8">
+                <TextBlock Classes="strong" Text="Records" />
+                <TextBlock Classes="caption" Text="{Binding RecordsCaption}" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+              </StackPanel>
+              <Border DockPanel.Dock="Top" Classes="tableHeader">
+                <Grid ColumnDefinitions="80,80,88,92,40,*">
+                  <TextBlock Text="Offset" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="1" Text="Bytes" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="2" Text="Fragments" Margin="10,0" />
+                  <TextBlock Grid.Column="3" Text="First seq" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="4" Text="Ops" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="5" Text="Checksum" Margin="10,0" />
+                </Grid>
+              </Border>
+              <ListBox Name="RecordList" Theme="{StaticResource Table}" ItemsSource="{Binding Records}" SelectedItem="{Binding SelectedRecord}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:LogRecordRowViewModel">
+                    <Grid ColumnDefinitions="80,80,88,92,40,*">
+                      <TextBlock Classes="number" Text="{Binding Offset}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="number secondary" Text="{Binding Bytes}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="mono secondary" Text="{Binding Fragments}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="number secondary" Text="{Binding FirstSequence}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Classes="number secondary" Text="{Binding Operations}" Margin="10,0" VerticalAlignment="Center" />
+                      <ContentControl Grid.Column="5" Content="{Binding Checksum}" Margin="10,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Border>
+
+          <Border Grid.Column="1" Classes="panel">
+            <Panel>
+              <TextBlock Classes="caption" Margin="14,12" TextWrapping="Wrap" Text="Select a record to see its batch or manifest edit."
+                         IsVisible="{Binding Batch, Converter={x:Static ObjectConverters.IsNull}}" />
+
+              <!-- WAL batch. -->
+              <DockPanel IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" DataContext="{Binding Batch}" x:DataType="vm:BatchViewModel">
+                <StackPanel DockPanel.Dock="Top" Spacing="4" Margin="14,12,14,8">
+                  <StackPanel Orientation="Horizontal" Spacing="10">
+                    <TextBlock Classes="strong" Text="{Binding Title}" />
+                    <ContentControl Content="{Binding Badge}" />
+                  </StackPanel>
+                  <TextBlock Classes="monoSmall tertiary" Text="{Binding Detail}" TextWrapping="Wrap" />
+                </StackPanel>
+                <Border DockPanel.Dock="Top" Classes="tableHeader">
+                  <Grid ColumnDefinitions="44,84,*,80">
+                    <TextBlock Text="#" HorizontalAlignment="Right" Margin="10,0" />
+                    <TextBlock Grid.Column="1" Text="Op" Margin="10,0" />
+                    <TextBlock Grid.Column="2" Text="Key" Margin="10,0" />
+                    <TextBlock Grid.Column="3" Text="Value" HorizontalAlignment="Right" Margin="10,0" />
+                  </Grid>
+                </Border>
+                <ListBox Name="BatchList" Theme="{StaticResource Table}" ItemsSource="{Binding Entries}">
+                  <ListBox.ItemTemplate>
+                    <DataTemplate x:DataType="vm:BatchEntryRowViewModel">
+                      <Grid ColumnDefinitions="44,84,*,80">
+                        <TextBlock Classes="number tertiary" Text="{Binding Ordinal}" Margin="10,0" VerticalAlignment="Center" />
+                        <ContentControl Grid.Column="1" Content="{Binding Op}" Margin="10,0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="2" Classes="mono" Classes.tombstone="{Binding IsDelete}" Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" />
+                        <TextBlock Grid.Column="3" Classes="number secondary" Text="{Binding ValueText}" Margin="10,0" VerticalAlignment="Center" />
+                      </Grid>
+                    </DataTemplate>
+                  </ListBox.ItemTemplate>
+                </ListBox>
+              </DockPanel>
+
+              <!-- Manifest edit. -->
+              <ScrollViewer IsVisible="{Binding $self.DataContext, Converter={x:Static ObjectConverters.IsNotNull}}" DataContext="{Binding Edit}" x:DataType="vm:VersionEditViewModel">
+                <StackPanel Spacing="8" Margin="14,12">
+                  <TextBlock Classes="strong" Text="{Binding Title}" />
+                  <ItemsControl ItemsSource="{Binding Fields}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="vm:KeyValueRowViewModel">
+                        <Grid ColumnDefinitions="150,*" ColumnSpacing="10" Margin="0,0,0,4">
+                          <TextBlock Classes="monoSmall tertiary" Text="{Binding Key}" />
+                          <TextBlock Grid.Column="1" Classes="mono" Text="{Binding Value}" TextWrapping="Wrap" />
+                        </Grid>
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="caption" Text="Added" />
+                  <ItemsControl ItemsSource="{Binding Added}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Classes="mono" Text="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                  <TextBlock Classes="caption" Text="Removed" />
+                  <ItemsControl ItemsSource="{Binding Removed}">
+                    <ItemsControl.ItemTemplate>
+                      <DataTemplate x:DataType="x:String">
+                        <TextBlock Classes="mono tombstone" Text="{Binding}" />
+                      </DataTemplate>
+                    </ItemsControl.ItemTemplate>
+                  </ItemsControl>
+                </StackPanel>
+              </ScrollViewer>
+            </Panel>
+          </Border>
+        </Grid>
+
+        <TextBlock Grid.Row="3" Classes="error" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </Grid>
+    </Panel>
+  </Grid>
+</UserControl>

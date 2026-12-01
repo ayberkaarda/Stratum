@@ -1,0 +1,171 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Lsm"
+             x:Class="Stratum.Studio.Views.LsmView"
+             x:DataType="vm:LsmViewModel">
+
+  <UserControl.Styles>
+    <Style Selector="ListBox.events ListBoxItem">
+      <Setter Property="Height" Value="NaN" />
+    </Style>
+  </UserControl.Styles>
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="*" MinWidth="620" />
+      <ColumnDefinition Width="320" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Tree: header, strip and levels, background jobs. -->
+    <DockPanel Grid.Column="0">
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,*,Auto,Auto,Auto" ColumnSpacing="12" Height="30" Margin="0,0,0,12">
+        <TextBlock Classes="title" Text="LSM tree" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="caption" Text="{Binding Summary}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+        <Border Grid.Column="2" Classes="segmented" VerticalAlignment="Center">
+          <StackPanel Orientation="Horizontal">
+            <RadioButton Name="LiveButton" GroupName="LsmAnimation" Content="Live"
+                         IsChecked="{Binding IsLive, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:True}}" />
+            <RadioButton Name="PausedButton" GroupName="LsmAnimation" Content="Paused"
+                         IsChecked="{Binding IsLive, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:False}}" />
+          </StackPanel>
+        </Border>
+        <Button Grid.Column="3" Content="Flush now" Command="{Binding FlushCommand}" VerticalAlignment="Center" />
+        <Button Grid.Column="4" Content="Compact range…" Command="{Binding CompactRangeCommand}" VerticalAlignment="Center" />
+      </Grid>
+
+      <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="0,8,0,0" TextWrapping="Wrap"
+                 Text="{Binding ErrorMessage}"
+                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <Border DockPanel.Dock="Bottom" Classes="panel" Padding="14,10,14,8" Margin="0,12,0,0">
+        <StackPanel Spacing="8">
+          <StackPanel Orientation="Horizontal" Spacing="10">
+            <TextBlock Classes="strong" Text="Background jobs" />
+            <TextBlock Classes="caption" Text="last 5 minutes · from engine events" VerticalAlignment="Bottom" Margin="0,0,0,1" />
+          </StackPanel>
+          <controls:JobTimeline Name="Timeline"
+                                Flushes="{Binding Timeline.Flushes, Converter={x:Static conv:TimelineBarsConverter.Instance}}"
+                                Compactions="{Binding Timeline.Compactions, Converter={x:Static conv:TimelineBarsConverter.Instance}}"
+                                Stalls="{Binding Timeline.Stalls, Converter={x:Static conv:TimelineBarsConverter.Instance}}"
+                                AxisLabels="{Binding Timeline.AxisLabels}" />
+        </StackPanel>
+      </Border>
+
+      <controls:LsmTreeView Name="Tree"
+                            Model="{Binding Tree}"
+                            SelectedFileNumber="{Binding SelectedFileNumber}"
+                            SelectFileCommand="{Binding SelectFileCommand}"
+                            OpenFileCommand="{Binding OpenFileCommand}" />
+    </DockPanel>
+
+    <!-- Side panel: selected file, running jobs, engine events. -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,Auto,*" RowSpacing="12">
+      <Border Grid.Row="0" Classes="panel" Padding="14">
+        <Panel>
+          <TextBlock Classes="caption" TextWrapping="Wrap"
+                     Text="Select a file in the tree to see its properties. Double-click opens it in the SSTable inspector."
+                     IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNull}}" />
+          <StackPanel Spacing="10" IsVisible="{Binding SelectedFile, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <StackPanel Spacing="10" DataContext="{Binding SelectedFile}" x:DataType="vm:SelectedFileViewModel">
+              <Grid ColumnDefinitions="Auto,Auto,*" ColumnSpacing="8">
+                <TextBlock Classes="mono" FontSize="15" FontWeight="Medium" Text="{Binding FileName}" VerticalAlignment="Center" />
+                <ContentControl Grid.Column="1" Content="{Binding Level}" VerticalAlignment="Center" />
+                <TextBlock Grid.Column="2" Classes="caption" Text="selected" HorizontalAlignment="Right" VerticalAlignment="Center" />
+              </Grid>
+              <Grid Classes="facts" ColumnDefinitions="92,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="6" ColumnSpacing="10">
+                <TextBlock Grid.Row="0" Classes="term" Text="Size" />
+                <StackPanel Grid.Row="0" Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                  <TextBlock Classes="mono" Text="{Binding SizeText}" />
+                  <TextBlock Classes="mono tertiary" Text="{Binding SizeBytesText}" />
+                </StackPanel>
+                <TextBlock Grid.Row="1" Classes="term" Text="Entries" />
+                <TextBlock Grid.Row="1" Grid.Column="1" Classes="mono" Text="{Binding EntriesText, TargetNullValue='–'}" />
+                <TextBlock Grid.Row="2" Classes="term" Text="Tombstones" />
+                <TextBlock Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding TombstonesText, TargetNullValue='–'}" />
+                <TextBlock Grid.Row="3" Classes="term" Text="Sequence" />
+                <TextBlock Grid.Row="3" Grid.Column="1" Classes="mono" Text="{Binding SequenceText}" />
+                <TextBlock Grid.Row="4" Classes="term" Text="Smallest" />
+                <TextBlock Grid.Row="4" Grid.Column="1" Classes="mono" TextWrapping="Wrap" Text="{Binding SmallestText}" />
+                <TextBlock Grid.Row="5" Classes="term" Text="Largest" />
+                <TextBlock Grid.Row="5" Grid.Column="1" Classes="mono" TextWrapping="Wrap" Text="{Binding LargestText}" />
+                <TextBlock Grid.Row="6" Classes="term" Text="Compression" />
+                <TextBlock Grid.Row="6" Grid.Column="1" Classes="mono" Text="{Binding CompressionText, TargetNullValue='–'}" />
+                <TextBlock Grid.Row="7" Classes="term" Text="Data blocks" />
+                <TextBlock Grid.Row="7" Grid.Column="1" Classes="mono" Text="{Binding DataBlocksText, TargetNullValue='–'}" />
+                <TextBlock Grid.Row="8" Classes="term" Text="Bloom" />
+                <TextBlock Grid.Row="8" Grid.Column="1" Classes="mono" TextWrapping="Wrap" Text="{Binding BloomText, TargetNullValue='–'}" />
+                <TextBlock Grid.Row="9" Classes="term" Text="Created" />
+                <TextBlock Grid.Row="9" Grid.Column="1" Classes="mono" Text="{Binding CreatedText, TargetNullValue='–'}" />
+              </Grid>
+            </StackPanel>
+            <StackPanel Orientation="Horizontal" Spacing="8">
+              <Button Name="OpenSelectedButton" Classes="primary" Content="Open in SSTable inspector" Command="{Binding OpenSelectedCommand}" />
+              <Button Content="Compact" Command="{Binding CompactRangeCommand}" />
+            </StackPanel>
+          </StackPanel>
+        </Panel>
+      </Border>
+
+      <Border Grid.Row="1" Classes="panel" Padding="14,12">
+        <StackPanel Spacing="10">
+          <TextBlock Classes="strong" Text="Running jobs" />
+          <TextBlock Classes="caption" Text="No flush or compaction is running." IsVisible="{Binding !RunningJobs.Count}" />
+          <ItemsControl ItemsSource="{Binding RunningJobs}">
+            <ItemsControl.ItemsPanel>
+              <ItemsPanelTemplate>
+                <StackPanel Spacing="12" />
+              </ItemsPanelTemplate>
+            </ItemsControl.ItemsPanel>
+            <ItemsControl.ItemTemplate>
+              <DataTemplate x:DataType="vm:RunningJobViewModel">
+                <StackPanel Spacing="4">
+                  <Grid ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                    <ContentControl Content="{Binding Badge}" VerticalAlignment="Top" />
+                    <TextBlock Grid.Column="1" Classes="mono secondary" Text="{Binding Route}" TextWrapping="Wrap" VerticalAlignment="Center" />
+                  </Grid>
+                  <TextBlock Classes="monoSmall tertiary" Text="{Binding Detail}" TextTrimming="CharacterEllipsis" />
+                </StackPanel>
+              </DataTemplate>
+            </ItemsControl.ItemTemplate>
+          </ItemsControl>
+        </StackPanel>
+      </Border>
+
+      <Border Grid.Row="2" Classes="panel">
+        <DockPanel>
+          <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="14,12,14,8">
+            <TextBlock Classes="strong" Text="Engine events" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding EventsCaption}" VerticalAlignment="Bottom" />
+          </Grid>
+          <Panel>
+            <TextBlock Classes="caption" Margin="14,4" TextWrapping="Wrap" Text="Engine events appear here as they arrive."
+                       IsVisible="{Binding !Events.Count}" />
+            <ListBox Name="EventList" Classes="events" Theme="{StaticResource Table}" ItemsSource="{Binding Events}">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:EngineEventViewModel">
+                  <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto" ColumnSpacing="8" RowSpacing="2" Margin="14,6">
+                    <TextBlock Classes="monoSmall tertiary" Text="{Binding TimeText}" VerticalAlignment="Center" />
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+                      <ContentControl Content="{Binding Kind}" VerticalAlignment="Center" />
+                      <TextBlock Classes="monoSmall tertiary" Text="{Binding IdText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                    <TextBlock Grid.Row="1" Grid.Column="1" Classes="monoSmall secondary" Text="{Binding Detail}" TextWrapping="Wrap" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+        </DockPanel>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

@@ -1,0 +1,296 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             xmlns:metrics="using:Stratum.Studio.ViewModels.Metrics"
+             xmlns:work="using:Stratum.Studio.Services.Workloads"
+             xmlns:stratum="using:Stratum"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Workloads"
+             x:Class="Stratum.Studio.Views.WorkloadLabView"
+             x:DataType="vm:WorkloadLabViewModel">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Styles>
+    <!-- Workload choices: a bordered card with a radio mark; the chosen one in the accent. -->
+    <Style Selector="RadioButton.card">
+      <Setter Property="Height" Value="32" />
+      <Setter Property="HorizontalAlignment" Value="Stretch" />
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Panel}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Border.Strong}" />
+      <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Primary}" />
+      <Setter Property="Cursor" Value="Hand" />
+      <Setter Property="Template">
+        <ControlTemplate>
+          <Border Background="{TemplateBinding Background}" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1" CornerRadius="4" Padding="10,0">
+            <StackPanel Orientation="Horizontal" Spacing="10">
+              <Panel Width="14" Height="14" VerticalAlignment="Center">
+                <Ellipse Name="Ring" Stroke="{DynamicResource Brush.Border.Strong}" StrokeThickness="1.5" />
+                <Ellipse Name="Dot" Width="6" Height="6" Fill="{DynamicResource Brush.Accent.Foreground}" IsVisible="False" />
+              </Panel>
+              <ContentPresenter Content="{TemplateBinding Content}" VerticalAlignment="Center" />
+            </StackPanel>
+          </Border>
+        </ControlTemplate>
+      </Setter>
+    </Style>
+    <Style Selector="RadioButton.card:pointerover">
+      <Setter Property="Background" Value="{DynamicResource Brush.Surface.Raised}" />
+    </Style>
+    <Style Selector="RadioButton.card:checked">
+      <Setter Property="Background" Value="{DynamicResource Brush.Accent.Subtle}" />
+      <Setter Property="BorderBrush" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+    <Style Selector="RadioButton.card:checked /template/ Ellipse#Ring">
+      <Setter Property="Fill" Value="{DynamicResource Brush.Accent}" />
+      <Setter Property="Stroke" Value="{DynamicResource Brush.Accent}" />
+    </Style>
+    <Style Selector="RadioButton.card:checked /template/ Ellipse#Dot">
+      <Setter Property="IsVisible" Value="True" />
+    </Style>
+    <Style Selector="Grid.field > TextBlock.caption">
+      <Setter Property="VerticalAlignment" Value="Center" />
+    </Style>
+  </UserControl.Styles>
+
+  <Grid ColumnSpacing="12">
+    <Grid.ColumnDefinitions>
+      <ColumnDefinition Width="380" />
+      <ColumnDefinition Width="*" />
+    </Grid.ColumnDefinitions>
+
+    <!-- Configuration. -->
+    <Border Classes="panel">
+      <DockPanel>
+        <TextBlock DockPanel.Dock="Top" Classes="title" Text="Workload lab" Margin="14,14,14,10" />
+
+        <!-- Run bar. -->
+        <Border DockPanel.Dock="Bottom" Background="{DynamicResource Brush.Surface.Raised}" BorderBrush="{DynamicResource Brush.Border.Subtle}"
+                BorderThickness="0,1,0,0" CornerRadius="0,0,6,6" Padding="14,12">
+          <Grid ColumnDefinitions="Auto,*">
+            <Button Name="RunButton" Classes="primary" Content="Run workload" Command="{Binding RunCommand}" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding FooterText}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+          </Grid>
+        </Border>
+
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+          <StackPanel>
+            <!-- Target. -->
+            <StackPanel Spacing="6" Margin="14,0,14,12">
+              <TextBlock Classes="caption" Text="Target database, chosen explicitly" />
+              <Border BorderBrush="{DynamicResource Brush.Border.Strong}" BorderThickness="1" CornerRadius="4" Padding="10,6">
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="8">
+                  <TextBlock FontWeight="SemiBold" Text="{Binding TargetName}" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="1" Classes="mono tertiary" Text="{Binding TargetPath}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                  <Button Grid.Column="2" Classes="quiet compact" Content="Change" Command="{Binding ChangeTargetCommand}" />
+                </Grid>
+              </Border>
+              <Grid ColumnDefinitions="*,Auto" ColumnSpacing="8" IsVisible="{Binding !IsTargetConfirmed}">
+                <TextBlock Classes="caption" TextWrapping="Wrap" VerticalAlignment="Center"
+                           Text="Workloads write to this database. Confirm it before the first run." />
+                <Button Name="ConfirmButton" Grid.Column="1" Content="Use for workloads" Command="{Binding ConfirmTargetCommand}" />
+              </Grid>
+            </StackPanel>
+
+            <!-- Workload. -->
+            <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,12">
+              <StackPanel Spacing="6">
+                <TextBlock Classes="caption" Text="Workload" />
+                <UniformGrid Columns="2" ColumnSpacing="6" RowSpacing="6">
+                  <RadioButton Classes="card" GroupName="Workload" Content="Fill sequential"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.FillSequential}}" />
+                  <RadioButton Classes="card" GroupName="Workload" Content="Fill random"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.FillRandom}}" />
+                  <RadioButton Classes="card" GroupName="Workload" Content="Read random"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.ReadRandom}}" />
+                  <RadioButton Classes="card" GroupName="Workload" Content="Read sequential"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.ReadSequential}}" />
+                  <RadioButton Classes="card" GroupName="Workload" Content="Overwrite"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.Overwrite}}" />
+                  <RadioButton Name="MixedCard" Classes="card" GroupName="Workload" Content="Mixed ratio"
+                               IsChecked="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.Mixed}}" />
+                </UniformGrid>
+                <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10" Margin="0,6,0,0"
+                      IsVisible="{Binding Kind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:WorkloadKind.Mixed}}">
+                  <TextBlock Classes="mono secondary" Text="{Binding ReadPercent, StringFormat='{}{0}% read'}" VerticalAlignment="Center" />
+                  <Slider Grid.Column="1" Minimum="0" Maximum="100" TickFrequency="5" IsSnapToTickEnabled="True" Value="{Binding ReadPercent}"
+                          AutomationProperties.Name="Read share" VerticalAlignment="Center" />
+                  <TextBlock Grid.Column="2" Classes="mono secondary" Text="{Binding ReadPercent, Converter={x:Static conv:WritePercentConverter.Instance}}" VerticalAlignment="Center" />
+                </Grid>
+              </StackPanel>
+            </Border>
+
+            <!-- Sizes, key space, workers, duration, sync. -->
+            <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,12">
+              <Grid Classes="field" ColumnDefinitions="104,*" RowDefinitions="Auto,Auto,Auto,Auto,Auto,Auto" RowSpacing="8">
+                <TextBlock Classes="caption" Text="Key size" />
+                <Grid Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Border Classes="segmented">
+                    <StackPanel Orientation="Horizontal">
+                      <RadioButton GroupName="KeySize" Content="Fixed" IsChecked="{Binding KeySizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Fixed}}" />
+                      <RadioButton GroupName="KeySize" Content="Uniform" IsChecked="{Binding KeySizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Uniform}}" />
+                      <RadioButton GroupName="KeySize" Content="Zipf" IsChecked="{Binding KeySizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Zipf}}" />
+                    </StackPanel>
+                  </Border>
+                  <TextBox Name="KeySizeBox" Grid.Column="1" Classes="mono" MinWidth="56" Text="{Binding KeySizeText}" AutomationProperties.Name="Key size" />
+                </Grid>
+                <TextBlock Grid.Row="1" Classes="caption" Text="Value size" />
+                <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="Auto,*" ColumnSpacing="8">
+                  <Border Classes="segmented">
+                    <StackPanel Orientation="Horizontal">
+                      <RadioButton GroupName="ValueSize" Content="Fixed" IsChecked="{Binding ValueSizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Fixed}}" />
+                      <RadioButton GroupName="ValueSize" Content="Uniform" IsChecked="{Binding ValueSizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Uniform}}" />
+                      <RadioButton GroupName="ValueSize" Content="Zipf" IsChecked="{Binding ValueSizeKind, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static work:SizeDistributionKind.Zipf}}" />
+                    </StackPanel>
+                  </Border>
+                  <TextBox Name="ValueSizeBox" Grid.Column="1" Classes="mono" MinWidth="56" Text="{Binding ValueSizeText}" AutomationProperties.Name="Value size" />
+                </Grid>
+                <TextBlock Grid.Row="2" Classes="caption" Text="Key space" />
+                <TextBox Grid.Row="2" Grid.Column="1" Classes="mono" Text="{Binding KeySpaceText}" AutomationProperties.Name="Key space" />
+                <TextBlock Grid.Row="3" Classes="caption" Text="Workers" />
+                <TextBox Grid.Row="3" Grid.Column="1" Classes="mono" Width="72" HorizontalAlignment="Left" Text="{Binding WorkersText}" AutomationProperties.Name="Workers" />
+                <TextBlock Grid.Row="4" Classes="caption" Text="Duration" />
+                <TextBox Grid.Row="4" Grid.Column="1" Classes="mono" Width="72" HorizontalAlignment="Left" Text="{Binding DurationText}" AutomationProperties.Name="Duration" />
+                <TextBlock Grid.Row="5" Classes="caption" Text="Write sync" />
+                <Border Grid.Row="5" Grid.Column="1" Classes="segmented" HorizontalAlignment="Left">
+                  <StackPanel Orientation="Horizontal">
+                    <RadioButton GroupName="Sync" Content="None" IsChecked="{Binding Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.None}}" />
+                    <RadioButton GroupName="Sync" Content="Interval" IsChecked="{Binding Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.Interval}}" />
+                    <RadioButton GroupName="Sync" Content="Always" IsChecked="{Binding Sync, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static stratum:SyncMode.Always}}" />
+                  </StackPanel>
+                </Border>
+              </Grid>
+            </Border>
+
+            <ItemsControl ItemsSource="{Binding Issues}" Margin="14,0,14,12">
+              <ItemsControl.ItemTemplate>
+                <DataTemplate x:DataType="work:WorkloadIssue">
+                  <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding Message}" />
+                </DataTemplate>
+              </ItemsControl.ItemTemplate>
+            </ItemsControl>
+          </StackPanel>
+        </ScrollViewer>
+      </DockPanel>
+    </Border>
+
+    <!-- Run and results. -->
+    <Grid Grid.Column="1" RowDefinitions="Auto,*" RowSpacing="12">
+      <Border Classes="panel" Padding="16,14">
+        <Panel>
+          <TextBlock Classes="caption" TextWrapping="Wrap" Text="No run yet. Choose a workload and run it; live numbers appear here."
+                     IsVisible="{Binding RunTitle, Converter={x:Static ObjectConverters.IsNull}}" />
+          <StackPanel Spacing="12" IsVisible="{Binding RunTitle, Converter={x:Static ObjectConverters.IsNotNull}}">
+            <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10">
+              <ContentControl Content="{Binding RunBadge}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="1" Classes="subtitle" Text="{Binding RunTitle}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+              <Button Name="DrainButton" Grid.Column="2" Content="Drain and stop" Command="{Binding DrainCommand}" />
+              <Button Grid.Column="3" Classes="danger" Content="Cancel" Command="{Binding CancelCommand}" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="12">
+              <TextBlock Classes="mono" Text="{Binding ElapsedText}" VerticalAlignment="Center" />
+              <ProgressBar Grid.Column="1" Classes="run" Minimum="0" Maximum="1" Value="{Binding Progress}" VerticalAlignment="Center" />
+              <TextBlock Grid.Column="2" Classes="mono tertiary" Text="{Binding DurationOfText}" VerticalAlignment="Center" />
+            </Grid>
+            <Grid ColumnDefinitions="Auto,*">
+              <ItemsControl ItemsSource="{Binding LiveTiles}">
+                <ItemsControl.ItemsPanel>
+                  <ItemsPanelTemplate>
+                    <StackPanel Orientation="Horizontal" />
+                  </ItemsPanelTemplate>
+                </ItemsControl.ItemsPanel>
+                <ItemsControl.ItemTemplate>
+                  <DataTemplate x:DataType="metrics:MetricTileViewModel">
+                    <Border BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,1,0" Padding="0,0,16,0" Margin="0,0,16,0">
+                      <StackPanel Spacing="2">
+                        <TextBlock Classes="caption" Text="{Binding Title}" />
+                        <StackPanel Orientation="Horizontal" Spacing="3">
+                          <TextBlock Classes="metric" Text="{Binding Value}" />
+                          <TextBlock Classes="caption" Text="{Binding Unit}" VerticalAlignment="Bottom" Margin="0,0,0,4" />
+                        </StackPanel>
+                        <TextBlock Classes="monoSmall tertiary" Text="{Binding Detail}" />
+                      </StackPanel>
+                    </Border>
+                  </DataTemplate>
+                </ItemsControl.ItemTemplate>
+              </ItemsControl>
+              <StackPanel Grid.Column="1" Spacing="2" MinWidth="120">
+                <TextBlock Classes="caption" Text="Throughput this run" />
+                <controls:Sparkline Name="RunSparkline" Height="44" IsPrimary="True" Window="01:00:00"
+                                    Series="{Binding LiveThroughput, Converter={x:Static conv:PerSecondSeriesConverter.Instance}}" />
+              </StackPanel>
+            </Grid>
+          </StackPanel>
+        </Panel>
+      </Border>
+
+      <Border Grid.Row="1" Classes="panel">
+        <Grid RowDefinitions="Auto,Auto,Auto,*">
+          <Grid ColumnDefinitions="Auto,*,Auto,Auto" ColumnSpacing="10" Margin="14,12,14,10">
+            <TextBlock Classes="strong" Text="Results" VerticalAlignment="Center" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding TargetName, StringFormat='{}{0} · runs of this session'}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            <Button Grid.Column="2" Content="Export selected as JSON" Command="{Binding ExportSelectedCommand}" />
+            <Button Grid.Column="3" Content="Export all" Command="{Binding ExportAllCommand}" />
+          </Grid>
+          <Border Grid.Row="1" Classes="tableHeader">
+            <Grid ColumnDefinitions="56,*,72,76,80,64,64,84,56,116">
+              <TextBlock Text="Run" Margin="10,0" />
+              <TextBlock Grid.Column="1" Text="Workload" Margin="10,0" />
+              <TextBlock Grid.Column="2" Text="Workers" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="3" Text="Duration" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="4" Text="Ops/s" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="5" Text="p99" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="6" Text="p99.9" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="7" Text="Write amp" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="8" Text="Stall" HorizontalAlignment="Right" Margin="10,0" />
+              <TextBlock Grid.Column="9" Text="Status" Margin="10,0" />
+            </Grid>
+          </Border>
+          <Panel Grid.Row="2">
+            <TextBlock Classes="caption" Margin="14,10" Text="Finished and running runs of this session appear here." IsVisible="{Binding !Results.Count}" />
+            <ListBox Name="ResultList" Theme="{StaticResource Table}" ItemsSource="{Binding Results}" SelectedItem="{Binding SelectedResult}" MaxHeight="240">
+              <ListBox.ItemTemplate>
+                <DataTemplate x:DataType="vm:WorkloadResultRowViewModel">
+                  <Grid ColumnDefinitions="56,*,72,76,80,64,64,84,56,116">
+                    <TextBlock Classes="number" HorizontalAlignment="Left" Text="{Binding Run}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="1" Text="{Binding Workload}" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="2" Classes="number secondary" Text="{Binding Workers}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="3" Classes="number secondary" Text="{Binding Duration}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="4" Classes="number" Text="{Binding OpsPerSecond}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="5" Classes="number" Text="{Binding P99}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="6" Classes="number secondary" Text="{Binding P999}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="7" Classes="number secondary" Text="{Binding WriteAmp}" Margin="10,0" VerticalAlignment="Center" />
+                    <TextBlock Grid.Column="8" Classes="number secondary" Text="{Binding Stall}" Margin="10,0" VerticalAlignment="Center" />
+                    <ContentControl Grid.Column="9" Content="{Binding Status}" Margin="10,0" VerticalAlignment="Center" />
+                  </Grid>
+                </DataTemplate>
+              </ListBox.ItemTemplate>
+            </ListBox>
+          </Panel>
+          <Grid Grid.Row="3" ColumnDefinitions="*,300">
+            <Border Background="{DynamicResource Brush.Surface.Raised}" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" CornerRadius="0,0,0,6">
+              <ScrollViewer>
+                <SelectableTextBlock FontFamily="{DynamicResource Font.Family.Mono}" Foreground="{DynamicResource Brush.Text.Secondary}" Margin="14,12" FontSize="11.5" LineHeight="17"
+                                     Text="{Binding SelectedJson, TargetNullValue='Select a run to see its JSON.'}" />
+              </ScrollViewer>
+            </Border>
+            <Border Grid.Column="1" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="1,1,0,0" Padding="14,12">
+              <StackPanel Spacing="8">
+                <TextBlock Classes="strong" Text="{Binding ComparisonTitle, TargetNullValue='Comparison'}" />
+                <TextBlock Classes="secondary" TextWrapping="Wrap"
+                           Text="{Binding ComparisonText, TargetNullValue='Select a run to compare it with the run before it.'}" />
+                <TextBlock Classes="caption" TextWrapping="Wrap"
+                           Text="Results come from the public API on the target database only. Nothing is synthesized." />
+              </StackPanel>
+            </Border>
+          </Grid>
+        </Grid>
+      </Border>
+    </Grid>
+  </Grid>
+</UserControl>

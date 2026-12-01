@@ -285,6 +285,34 @@
     <Setter Property="Foreground" Value="{DynamicResource Brush.Text.Secondary}" />
   </Style>
 
+  <!-- Keyboard focus on the LSM tree: the Studio's inset accent ring instead of the platform adorner. -->
+  <Style Selector="controls|LsmTreeView">
+    <Setter Property="FocusAdorner" Value="{DynamicResource FocusRingInset}" />
+  </Style>
+
+  <!-- Ratio gauges (cache hit ratio, bloom useful ratio) and run progress. -->
+  <Style Selector="ProgressBar.ratio">
+    <Setter Property="MinHeight" Value="8" />
+    <Setter Property="Height" Value="8" />
+    <Setter Property="CornerRadius" Value="2" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Sunken}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+  </Style>
+  <Style Selector="ProgressBar.run">
+    <Setter Property="MinHeight" Value="6" />
+    <Setter Property="Height" Value="6" />
+    <Setter Property="CornerRadius" Value="3" />
+    <Setter Property="Background" Value="{DynamicResource Brush.Surface.Sunken}" />
+    <Setter Property="Foreground" Value="{DynamicResource Brush.Accent}" />
+  </Style>
+
+  <!-- Large values of metric tiles: 20 / 26 semibold. -->
+  <Style Selector="TextBlock.metric">
+    <Setter Property="FontSize" Value="20" />
+    <Setter Property="LineHeight" Value="26" />
+    <Setter Property="FontWeight" Value="SemiBold" />
+  </Style>
+
   <!-- Definition lists: caption terms, mono values. -->
   <Style Selector="Grid.facts > TextBlock.term">
     <Setter Property="FontSize" Value="{StaticResource Font.Size.Caption}" />

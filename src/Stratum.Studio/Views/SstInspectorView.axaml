@@ -1,0 +1,228 @@
+<UserControl xmlns="https://github.com/avaloniaui"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             xmlns:controls="using:Stratum.Studio.Controls"
+             xmlns:conv="using:Stratum.Studio.Views.Converters"
+             xmlns:shell="using:Stratum.Studio.ViewModels.Shell"
+             xmlns:vm="using:Stratum.Studio.ViewModels.Inspection"
+             x:Class="Stratum.Studio.Views.SstInspectorView"
+             x:DataType="vm:SstInspectorViewModel">
+
+  <UserControl.DataTemplates>
+    <DataTemplate DataType="shell:BadgeViewModel" x:DataType="shell:BadgeViewModel">
+      <controls:StateBadge Text="{Binding Text}" Kind="{Binding Kind}" />
+    </DataTemplate>
+  </UserControl.DataTemplates>
+
+  <UserControl.Resources>
+    <DataTemplate x:Key="KeyValueRow" x:DataType="vm:KeyValueRowViewModel">
+      <Grid ColumnDefinitions="150,*" ColumnSpacing="10" Margin="0,0,0,4">
+        <TextBlock Classes="monoSmall tertiary" Text="{Binding Key}" TextTrimming="CharacterEllipsis" />
+        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
+          <TextBlock Classes="mono" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
+          <TextBlock Classes="mono tertiary" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </StackPanel>
+      </Grid>
+    </DataTemplate>
+  </UserControl.Resources>
+
+  <Panel>
+    <!-- Empty: nothing opened yet. -->
+    <Border Classes="panel" Padding="24" HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="460"
+            IsVisible="{Binding State, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:InspectorState.Empty}}">
+      <StackPanel Spacing="10">
+        <TextBlock Classes="subtitle" Text="Inspect an SSTable" />
+        <TextBlock Classes="secondary" TextWrapping="Wrap"
+                   Text="Open any .sst file, including files of a database that is not open, or double-click a file in the LSM tree. Inspection reads the file and never changes it." />
+        <Button Classes="primary" Content="Open file…" Command="{Binding OpenFileCommand}" HorizontalAlignment="Left" />
+        <TextBlock Classes="error" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                   IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+      </StackPanel>
+    </Border>
+
+    <DockPanel IsVisible="{Binding State, Converter={x:Static conv:EnumMismatchConverter.Instance}, ConverterParameter={x:Static vm:InspectorState.Empty}}">
+      <!-- Header. -->
+      <Grid DockPanel.Dock="Top" ColumnDefinitions="Auto,Auto,Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="10" Height="30" Margin="0,0,0,12">
+        <TextBlock Classes="title" Text="{Binding Title}" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Classes="mono tertiary" Text="{Binding PathText}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" MaxWidth="420" />
+        <ContentControl Grid.Column="2" Content="{Binding LevelBadge}" VerticalAlignment="Center" />
+        <ContentControl Grid.Column="3" Content="{Binding OriginBadge}" VerticalAlignment="Center" />
+        <Button Grid.Column="5" Content="Open file…" Command="{Binding OpenFileCommand}" VerticalAlignment="Center" />
+        <Button Grid.Column="6" Content="Show in LSM tree" Command="{Binding ShowInLsmCommand}" VerticalAlignment="Center" />
+        <Button Name="VerifyButton" Grid.Column="7" Classes="primary" Content="Verify checksums" Command="{Binding VerifyCommand}" VerticalAlignment="Center" />
+      </Grid>
+
+      <TextBlock DockPanel.Dock="Bottom" Classes="error" Margin="0,8,0,0" TextWrapping="Wrap" Text="{Binding ErrorMessage}"
+                 IsVisible="{Binding ErrorMessage, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+
+      <!-- File layout. -->
+      <Border DockPanel.Dock="Top" Classes="panel" Padding="14,12" Margin="0,0,0,12">
+        <StackPanel Spacing="8">
+          <Grid ColumnDefinitions="Auto,*,Auto" ColumnSpacing="10">
+            <TextBlock Classes="strong" Text="File layout" />
+            <TextBlock Grid.Column="1" Classes="caption" Text="{Binding LayoutCaption}" TextTrimming="CharacterEllipsis" VerticalAlignment="Bottom" />
+            <ContentControl Grid.Column="2" Content="{Binding VerifyBadge}" />
+          </Grid>
+          <controls:FileLayoutBar Name="LayoutBar" Blocks="{Binding Layout, Converter={x:Static conv:LayoutBlocksConverter.Instance}}" />
+        </StackPanel>
+      </Border>
+
+      <Grid ColumnSpacing="12">
+        <Grid.ColumnDefinitions>
+          <ColumnDefinition Width="380" />
+          <ColumnDefinition Width="*" />
+        </Grid.ColumnDefinitions>
+
+        <!-- Footer, properties, bloom. -->
+        <Grid RowDefinitions="Auto,*,Auto" RowSpacing="12">
+          <Border Classes="panel" Padding="14,10,14,8">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="strong" Text="Footer" />
+              <ItemsControl ItemsSource="{Binding Footer}" ItemTemplate="{StaticResource KeyValueRow}" />
+            </StackPanel>
+          </Border>
+          <Border Grid.Row="1" Classes="panel" Padding="14,10,14,8">
+            <DockPanel>
+              <Grid DockPanel.Dock="Top" ColumnDefinitions="*,Auto" Margin="0,0,0,8">
+                <TextBlock Classes="strong" Text="Properties" />
+                <TextBlock Grid.Column="1" Classes="caption" Text="{Binding PropertiesCaption}" VerticalAlignment="Bottom" />
+              </Grid>
+              <ScrollViewer HorizontalScrollBarVisibility="Disabled">
+                <ItemsControl ItemsSource="{Binding Properties}" ItemTemplate="{StaticResource KeyValueRow}" />
+              </ScrollViewer>
+            </DockPanel>
+          </Border>
+          <Border Grid.Row="2" Classes="panel" Padding="14,10,14,8">
+            <StackPanel Spacing="8">
+              <TextBlock Classes="strong" Text="Bloom" />
+              <ItemsControl ItemsSource="{Binding Bloom}" ItemTemplate="{StaticResource KeyValueRow}" />
+            </StackPanel>
+          </Border>
+        </Grid>
+
+        <!-- Blocks, index, findings; entries of the selected block. -->
+        <Border Grid.Column="1" Classes="panel">
+          <Grid RowDefinitions="Auto,*,Auto,*">
+            <Grid ColumnDefinitions="Auto,*" Margin="6,0,8,0">
+              <StackPanel Orientation="Horizontal">
+                <RadioButton Name="BlocksTab" Theme="{StaticResource TabButton}" GroupName="SstTab" Content="Blocks"
+                             IsChecked="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Blocks}}" />
+                <RadioButton Name="IndexTab" Theme="{StaticResource TabButton}" GroupName="SstTab" Content="Index"
+                             IsChecked="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Index}}" />
+                <RadioButton Name="FindingsTab" Theme="{StaticResource TabButton}" GroupName="SstTab" Content="Verify findings"
+                             IsChecked="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Findings}}" />
+              </StackPanel>
+              <TextBlock Grid.Column="1" Classes="caption" Text="{Binding BlocksCaption}" HorizontalAlignment="Right" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" />
+            </Grid>
+            <Border Grid.Row="0" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,0,0,1" IsHitTestVisible="False" />
+
+            <!-- Blocks table. -->
+            <DockPanel Grid.Row="1" IsVisible="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Blocks}}">
+              <Border DockPanel.Dock="Top" Classes="tableHeader">
+                <Grid ColumnDefinitions="70,90,110,80,110,70,70,*">
+                  <TextBlock Text="Block" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="1" Text="Kind" Margin="10,0" />
+                  <TextBlock Grid.Column="2" Text="Offset" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="3" Text="Stored" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="4" Text="Uncompressed" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="5" Text="Ratio" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="6" Text="Codec" Margin="10,0" />
+                  <TextBlock Grid.Column="7" Text="Checksum" Margin="10,0" />
+                </Grid>
+              </Border>
+              <ListBox Name="BlockList" Theme="{StaticResource Table}" ItemsSource="{Binding Blocks}" SelectedItem="{Binding SelectedBlock}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SstBlockRowViewModel">
+                    <Grid ColumnDefinitions="70,90,110,80,110,70,70,*">
+                      <TextBlock Classes="number" Text="{Binding Ordinal}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="secondary" Text="{Binding Kind}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="number secondary" Text="{Binding Offset}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="3" Classes="number" Text="{Binding Stored}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Classes="number secondary" Text="{Binding Uncompressed}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="5" Classes="number" Text="{Binding Ratio}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="6" Classes="mono secondary" Text="{Binding Codec}" Margin="10,0" VerticalAlignment="Center" />
+                      <ContentControl Grid.Column="7" Content="{Binding Checksum}" Margin="10,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+
+            <!-- Index table. -->
+            <DockPanel Grid.Row="1" Grid.RowSpan="3" IsVisible="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Index}}">
+              <Border DockPanel.Dock="Top" Classes="tableHeader">
+                <Grid ColumnDefinitions="70,*,240">
+                  <TextBlock Text="Entry" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="1" Text="Separator" Margin="10,0" />
+                  <TextBlock Grid.Column="2" Text="Block" Margin="10,0" />
+                </Grid>
+              </Border>
+              <ListBox Theme="{StaticResource Table}" ItemsSource="{Binding Index}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SstIndexRowViewModel">
+                    <Grid ColumnDefinitions="70,*,240">
+                      <TextBlock Classes="number" Text="{Binding Ordinal}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="mono" Text="{Binding SeparatorText}" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="mono secondary" Text="{Binding BlockText}" Margin="10,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+
+            <!-- Verify findings. -->
+            <DockPanel Grid.Row="1" Grid.RowSpan="3" IsVisible="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Findings}}">
+              <TextBlock DockPanel.Dock="Top" Classes="caption" Margin="14,10" TextWrapping="Wrap"
+                         Text="No findings. Run Verify checksums to check every block."
+                         IsVisible="{Binding !Findings.Count}" />
+              <ListBox Theme="{StaticResource Table}" ItemsSource="{Binding Findings}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:FindingRowViewModel">
+                    <Grid ColumnDefinitions="110,200,*" ColumnSpacing="10" Margin="10,0">
+                      <ContentControl Content="{Binding Severity}" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="mono secondary" Text="{Binding Location}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Text="{Binding Message}" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+
+            <!-- Entries of the selected block. -->
+            <Border Grid.Row="2" BorderBrush="{DynamicResource Brush.Border.Subtle}" BorderThickness="0,1,0,0" Padding="14,12,14,8"
+                    IsVisible="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Blocks}}">
+              <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="10">
+                <TextBlock Classes="strong" Text="Entries in block" />
+                <TextBlock Grid.Column="1" Classes="strong" DataContext="{Binding SelectedBlock}" x:DataType="vm:SstBlockRowViewModel" Text="{Binding Ordinal}" />
+                <TextBlock Grid.Column="2" Classes="caption" Text="{Binding EntriesCaption}" VerticalAlignment="Bottom" TextTrimming="CharacterEllipsis" />
+                <ToggleButton Grid.Column="3" Theme="{StaticResource {x:Type Button}}" Classes="quiet compact" Content="Show value bytes" IsChecked="{Binding ShowValueBytes}" />
+              </Grid>
+            </Border>
+            <DockPanel Grid.Row="3" IsVisible="{Binding Tab, Converter={x:Static conv:EnumMatchConverter.Instance}, ConverterParameter={x:Static vm:SstTab.Blocks}}">
+              <Border DockPanel.Dock="Top" Classes="tableHeader">
+                <Grid ColumnDefinitions="44,*,110,90,110">
+                  <TextBlock Grid.Column="1" Text="User key" Margin="10,0" />
+                  <TextBlock Grid.Column="2" Text="Sequence" HorizontalAlignment="Right" Margin="10,0" />
+                  <TextBlock Grid.Column="3" Text="Type" Margin="10,0" />
+                  <TextBlock Grid.Column="4" Text="Value" HorizontalAlignment="Right" Margin="10,0" />
+                </Grid>
+              </Border>
+              <ListBox Name="EntryList" Theme="{StaticResource Table}" ItemsSource="{Binding Entries}">
+                <ListBox.ItemTemplate>
+                  <DataTemplate x:DataType="vm:SstEntryRowViewModel">
+                    <Grid ColumnDefinitions="44,*,110,90,110">
+                      <TextBlock Classes="mono tertiary" Text="{Binding Ordinal}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="1" Classes="mono" Classes.tombstone="{Binding IsDelete}" Text="{Binding KeyText}" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="2" Classes="number secondary" Text="{Binding SequenceText}" Margin="10,0" VerticalAlignment="Center" />
+                      <ContentControl Grid.Column="3" Content="{Binding Type}" Margin="10,0" VerticalAlignment="Center" />
+                      <TextBlock Grid.Column="4" Classes="number secondary" Text="{Binding ValueText}" TextTrimming="CharacterEllipsis" Margin="10,0" VerticalAlignment="Center" />
+                    </Grid>
+                  </DataTemplate>
+                </ListBox.ItemTemplate>
+              </ListBox>
+            </DockPanel>
+          </Grid>
+        </Border>
+      </Grid>
+    </DockPanel>
+  </Panel>
+</UserControl>
