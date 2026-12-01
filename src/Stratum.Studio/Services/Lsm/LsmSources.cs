@@ -83,6 +83,10 @@ internal sealed record LsmMemorySource(
 /// Duration expected from the throughput of earlier completed jobs of the same kind, or null when there
 /// is no history; it only drives the progress sweep of the drawing and is never shown as a measurement.
 /// </param>
+/// <param name="InputLevels">
+/// Level of each entry of <paramref name="InputFileNumbers"/> at begin, or null when unknown. A trivial move keeps
+/// the input file number, so only a level change shows that it was installed.
+/// </param>
 internal sealed record LsmJobSource(
     ulong JobId,
     EngineJobKind Kind,
@@ -90,7 +94,8 @@ internal sealed record LsmJobSource(
     int TargetLevel,
     long InputBytes,
     DateTimeOffset StartedAt,
-    TimeSpan? ExpectedDuration);
+    TimeSpan? ExpectedDuration,
+    IReadOnlyList<int>? InputLevels = null);
 
 /// <summary>Everything the projection reads for one model, captured on a background task.</summary>
 /// <param name="SessionId">Session the capture belongs to.</param>
