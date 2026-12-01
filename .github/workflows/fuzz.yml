@@ -1,0 +1,98 @@
+name: Coverage-guided fuzzing
+
+on:
+  schedule:
+    - cron: '23 3 * * 1'
+  workflow_dispatch:
+    inputs:
+      duration_minutes:
+        description: Minutes per target (1 to 30)
+        required: true
+        default: '5'
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [data-block, manifest-edit, table-footer, table-properties, wal-fragments, wal-batch]
+    env:
+      FUZZ_TARGET: ${{ matrix.target }}
+      DURATION_MINUTES: ${{ inputs.duration_minutes || '5' }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+          # The pinned SharpFuzz command line requires the .NET 10 runtime.
+          dotnet-version: 10.0.x
+      - name: Validate duration
+        shell: bash
+        run: |
+          [[ "$DURATION_MINUTES" =~ ^([1-9]|[12][0-9]|30)$ ]] || exit 1
+          echo "FUZZ_SECONDS=$((DURATION_MINUTES * 60))" >> "$GITHUB_ENV"
+      - name: Install AFL++ and SharpFuzz
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y afl++
+          version=$(python3 -c 'import xml.etree.ElementTree as E; print(E.parse("Directory.Packages.props").find(".//PackageVersion[@Include=\"SharpFuzz\"]").attrib["Version"])')
+          dotnet tool install SharpFuzz.CommandLine --version "$version" --tool-path "$RUNNER_TEMP/fuzz-tools"
+          echo "$RUNNER_TEMP/fuzz-tools" >> "$GITHUB_PATH"
+          echo "SharpFuzz.CommandLine $version" >> "$GITHUB_STEP_SUMMARY"
+          afl-fuzz -h 2>&1 | head -n 5 || true
+      - name: Build and instrument parsers
+        shell: bash
+        run: |
+          dotnet restore fuzz/Stratum.Fuzz
+          dotnet build fuzz/Stratum.Fuzz -c Release --no-restore -warnaserror
+          sharpfuzz fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Engine.dll
+      - name: Run target
+        shell: bash
+        env:
+          AFL_SKIP_BIN_CHECK: '1'
+          AFL_SKIP_CPUFREQ: '1'
+          AFL_NO_AFFINITY: '1'
+          AFL_NO_UI: '1'
+          AFL_I_DONT_CARE_ABOUT_MISSING_CRASHES: '1'
+          DOTNET_DbgEnableMiniDump: '0'
+        run: |
+          mkdir -p artifacts/fuzz
+          seed=$(find "fuzz/Stratum.Fuzz/Corpus/$FUZZ_TARGET" -type f -print -quit)
+          test -n "$seed"
+          dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll list
+          afl-showmap -m none -t 10000 -o "artifacts/fuzz/$FUZZ_TARGET.map" \
+            -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run "$FUZZ_TARGET" --afl < "$seed"
+          test -s "artifacts/fuzz/$FUZZ_TARGET.map"
+          afl-fuzz -V "$FUZZ_SECONDS" -m none -t 10000 \
+            -i "fuzz/Stratum.Fuzz/Corpus/$FUZZ_TARGET" -o "artifacts/fuzz/$FUZZ_TARGET" \
+            -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run "$FUZZ_TARGET" --afl \
+            2>&1 | tee "artifacts/fuzz/$FUZZ_TARGET.log"
+          test -n "$(find "artifacts/fuzz/$FUZZ_TARGET" -name fuzzer_stats -type f -print -quit)"
+      - name: Upload findings and campaign log
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: fuzz-${{ matrix.target }}-${{ github.run_attempt }}
+          path: artifacts/fuzz/
+          if-no-files-found: ignore
+          retention-days: 14
+      - name: Fail on crashes or hangs
+        if: ${{ !cancelled() }}
+        shell: bash
+        run: |
+          if [[ -d artifacts/fuzz ]] && find artifacts/fuzz -type f \
+            \( -path '*/crashes/id:*' -o -path '*/hangs/id:*' \) -print -quit | grep -q .; then
+            echo '::error::Fuzzing found a crash or hang; inspect the campaign artifact.'
+            exit 1
+          fi
