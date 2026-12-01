@@ -1,6 +1,6 @@
 # 0011. Avalonia for Stratum Studio
 
-Status: Accepted
+Status: Accepted; the chart library choice is superseded by ADR 0013
 Date: 2026-11-30
 
 ## Context

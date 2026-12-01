@@ -314,6 +314,7 @@ public sealed class ViewModelReviewTests
         private readonly FakeDatabaseSession _inner = new();
         public ThrowingSession() => _inner.OpenSession("db", Path.GetTempPath());
         public SessionStatus Status => _inner.Status;
+        public DatabaseOptionsModel Options => _inner.Options;
         public event EventHandler? StatusChanged { add => _inner.StatusChanged += value; remove => _inner.StatusChanged -= value; }
         public int CloseCalls { get; private set; }
         public IReadOnlyList<OptionIssue> Validate(DatabaseOptionsModel options) => [];
