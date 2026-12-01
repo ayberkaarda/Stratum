@@ -41,6 +41,11 @@ On Linux, install AFL++ and launch the harness in its AFL stdin mode:
 AFL_SKIP_BIN_CHECK=1 afl-fuzz -t 10000 -i fuzz/Stratum.Fuzz/Corpus/data-block -o findings -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run data-block --afl
 ```
 
+The `--afl` mode speaks only the AFL fork server protocol. Tools that execute a single input without the fork
+server, such as `afl-showmap -o file < input`, set the shared memory variable but do not open the fork server
+pipes, and the harness aborts. Give `afl-showmap` an input directory instead (`-i <dir> -o <out>`, optionally with
+`-C` for combined coverage); it then runs every file through the fork server.
+
 Keep minimized crashing inputs in `fuzz/Stratum.Fuzz/Regressions/<target>/` and add a focused engine regression test.
 Before running replay after a campaign, rebuild the harness WITHOUT instrumentation using
 `dotnet build fuzz/Stratum.Fuzz -c Release --no-restore --no-incremental`. Instrumented builds crash replay by design.
@@ -57,12 +62,13 @@ so a crash in one target does not cancel the other campaigns.
 Each job installs AFL++ through apt, pins SharpFuzz.CommandLine to the SharpFuzz library version from
 `Directory.Packages.props`, and records that version in the job summary. It installs the .NET 10 runtime required
 by the tool, builds the harness in Release and instruments `Stratum.Engine.dll`, where the persisted-format parsers
-reside, using the same command shown above. Before the campaign, an `afl-showmap` smoke step runs the target
-with a corpus seed and checks that the coverage map is nonempty. AFL++ runs
+reside, using the same command shown above. Before the campaign, an `afl-showmap` smoke step replays the
+target's corpus directory and checks that the combined coverage map is nonempty. AFL++ runs
 the harness with `--afl`, reads the checked-in corpus for that target and stops after the selected duration.
-The workflow checks that AFL++ wrote campaign statistics so a startup failure cannot pass as a completed campaign.
+The workflow checks that AFL++ wrote campaign statistics with a nonzero `execs_done`, so a startup failure
+cannot pass as a completed campaign.
 
-Campaign artifacts named `fuzz-<target>-<attempt>` retain AFL++ findings and console logs for 14 days, including
+Campaign artifacts named `fuzz-<target>-<attempt>` hold a `fuzz-<target>.tar.gz` archive of the AFL++ findings and console logs for 14 days (AFL++ file names contain colons, which artifact uploads reject), including
 crashing inputs under `crashes/` and timeouts under `hangs/`. Artifacts are uploaded even when the campaign fails.
 A saved crash or hang fails the job. Download the artifact, reproduce and minimize the input, then retain it in
 the regression directory and add a focused test as described above. A short campaign is a recurring check rather

@@ -68,23 +68,36 @@ jobs:
           DOTNET_DbgEnableMiniDump: '0'
         run: |
           mkdir -p artifacts/fuzz
-          seed=$(find "fuzz/Stratum.Fuzz/Corpus/$FUZZ_TARGET" -type f -print -quit)
-          test -n "$seed"
           dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll list
-          afl-showmap -m none -t 10000 -o "artifacts/fuzz/$FUZZ_TARGET.map" \
-            -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run "$FUZZ_TARGET" --afl < "$seed"
+          # The harness only speaks the fork server protocol. afl-showmap runs a single input
+          # without the fork server, so the smoke check replays the whole corpus directory,
+          # which afl-showmap feeds through the fork server exactly like afl-fuzz.
+          afl-showmap -m none -t 10000 -C -i "fuzz/Stratum.Fuzz/Corpus/$FUZZ_TARGET" \
+            -o "artifacts/fuzz/$FUZZ_TARGET.map" \
+            -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run "$FUZZ_TARGET" --afl
           test -s "artifacts/fuzz/$FUZZ_TARGET.map"
           afl-fuzz -V "$FUZZ_SECONDS" -m none -t 10000 \
             -i "fuzz/Stratum.Fuzz/Corpus/$FUZZ_TARGET" -o "artifacts/fuzz/$FUZZ_TARGET" \
             -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run "$FUZZ_TARGET" --afl \
             2>&1 | tee "artifacts/fuzz/$FUZZ_TARGET.log"
-          test -n "$(find "artifacts/fuzz/$FUZZ_TARGET" -name fuzzer_stats -type f -print -quit)"
+          stats=$(find "artifacts/fuzz/$FUZZ_TARGET" -name fuzzer_stats -type f -print -quit)
+          test -n "$stats"
+          grep -E '^(execs_done|execs_per_sec|corpus_count|edges_found|saved_crashes|saved_hangs) ' "$stats"
+          awk '$1 == "execs_done" && $3 > 0 { found = 1 } END { exit !found }' "$stats"
+      # AFL++ names queue and crash files with colons, which artifact uploads reject.
+      - name: Archive findings and campaign log
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d artifacts/fuzz ]]; then
+            tar -czf "artifacts/fuzz-$FUZZ_TARGET.tar.gz" -C artifacts fuzz
+          fi
       - name: Upload findings and campaign log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-${{ matrix.target }}-${{ github.run_attempt }}
-          path: artifacts/fuzz/
+          path: artifacts/fuzz-${{ matrix.target }}.tar.gz
           if-no-files-found: ignore
           retention-days: 14
       - name: Fail on crashes or hangs
