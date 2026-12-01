@@ -238,7 +238,12 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         return fileSystem;
     }
 
-    [Theory(Timeout = 45000)]
+    // Each row replays about 1,300 crash recoveries, so its duration scales with CPU contention (about 3 to 6 s
+    // unloaded, up to about 30 s with twenty test processes on twelve threads, with or without coverage) while the
+    // slowest single recovery stays below half a second. The Interval row runs with an hour-long sync interval, so its timer never
+    // fires and it costs the same as the None row. The summary line reports the slowest recovery so a hang stands
+    // out from slowness.
+    [Theory(Timeout = 180000)]
     [InlineData(SyncMode.Always)]
     [InlineData(SyncMode.Interval)]
     [InlineData(SyncMode.None)]
@@ -247,6 +252,8 @@ public sealed class WalCrashTests(ITestOutputHelper output)
         TestContext.Current.CancellationToken.ThrowIfCancellationRequested();
         var elapsed = Stopwatch.StartNew();
         int runs = 0;
+        TimeSpan slowest = TimeSpan.Zero;
+        string slowestName = string.Empty;
         string path = IntegrationSupport.MemoryPath("crash-" + mode);
         var baseline = new InMemoryFileSystem();
         await PrepareAsync(baseline, path);
@@ -277,14 +284,23 @@ public sealed class WalCrashTests(ITestOutputHelper output)
             foreach ((string name, CrashOptions damage) in DamageVariants(baseline, path))
             {
                 runs++;
+                string label = $"{boundary.Operation}/{boundary.Timing}/{Path.GetFileName(boundary.Path)} #{occurrence}, {name}";
+                long started = Stopwatch.GetTimestamp();
                 try { await CheckCrashAsync(path, mode, boundary, occurrence, damage); }
                 catch (Exception error)
                 {
-                    throw new InvalidOperationException($"{mode}: {boundary.Operation}/{boundary.Timing}/{Path.GetFileName(boundary.Path)} #{occurrence}; {name}", error);
+                    throw new InvalidOperationException($"{mode}: {label}", error);
+                }
+
+                TimeSpan duration = Stopwatch.GetElapsedTime(started);
+                if (duration > slowest)
+                {
+                    slowest = duration;
+                    slowestName = label;
                 }
             }
         }
-        output.WriteLine($"{mode}: {boundaries.Count} boundaries, {runs} crash recoveries, {elapsed.Elapsed.TotalSeconds:F2}s.");
+        output.WriteLine($"{mode}: {boundaries.Count} boundaries, {runs} crash recoveries, {elapsed.Elapsed.TotalSeconds:F2}s, slowest recovery {slowest.TotalMilliseconds:F0} ms at {slowestName}.");
     }
 
     private static bool IsCrashBoundary(FileSystemOperation operation) => operation is
