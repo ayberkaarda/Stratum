@@ -79,7 +79,7 @@ internal sealed class LsmProjection : ILsmProjection, IDisposable
                 {
                     if (_jobs.Count >= 512) { ulong oldest = _jobs.Keys.First(); _jobs.Remove(oldest); _flushWals.Remove(oldest); }
                     if (flush) { ulong? inputWal = _immutableWals.Where(n => !_flushWals.ContainsValue(n)).Select(n => (ulong?)n).FirstOrDefault(); if (inputWal is { } number) { _flushWals[job.JobId] = number; detail = $"job {job.JobId} \u00b7 immutable {number:D6}.log \u00b7 {DisplayFormat.Bytes(job.InputBytes)}"; } }
-                    _jobs[job.JobId] = new(job.JobId, flush ? EngineJobKind.Flush : EngineJobKind.Compaction, job.Inputs.Select(f => f.Number).ToArray(), target, job.InputBytes, value.Timestamp, null);
+                    _jobs[job.JobId] = new(job.JobId, flush ? EngineJobKind.Flush : EngineJobKind.Compaction, job.Inputs.Select(f => f.Number).ToArray(), target, job.InputBytes, value.Timestamp, null, job.Inputs.Select(f => f.Level).ToArray());
                     _history.Add(new(flush ? JobSpanKind.Flush : JobSpanKind.Compaction, job.JobId, value.Timestamp, null, null, detail));
                 }
                 else
@@ -129,6 +129,17 @@ internal sealed class LsmProjection : ILsmProjection, IDisposable
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested) { return; }
     }
+    // A rewrite removes its inputs from the version; a trivial move keeps the file number and only changes
+    // its level, so a compaction has finished once any input is gone or sits outside its begin level.
+    private static bool InputsAtBeginLevels(LsmJobSource job, Dictionary<ulong, int> live)
+    {
+        for (int i = 0; i < job.InputFileNumbers.Count; i++)
+        {
+            if (!live.TryGetValue(job.InputFileNumbers[i], out int level)) { return false; }
+            if (job.InputLevels is { } levels && levels[i] != level) { return false; }
+        }
+        return true;
+    }
     public async Task RefreshAsync(CancellationToken cancellationToken = default)
     {
         await _refresh.WaitAsync(cancellationToken).ConfigureAwait(false);
@@ -153,8 +164,8 @@ internal sealed class LsmProjection : ILsmProjection, IDisposable
                 VersionDescription version = db.DescribeCurrentVersion(); EngineStats stats = db.GetStats();
                 if (version.Files.Count > 1000000) { throw new IOException("The version exceeds the one million file display limit."); }
                 if (Current?.SessionId != id) { _tombstones.Clear(); }
-                var live = version.Files.Select(f => f.Number).ToHashSet();
-                foreach (ulong number in _tombstones.Keys.Where(number => !live.Contains(number)).ToArray()) { _tombstones.Remove(number); }
+                var live = version.Files.ToDictionary(f => f.Number, f => f.Level);
+                foreach (ulong number in _tombstones.Keys.Where(number => !live.ContainsKey(number)).ToArray()) { _tombstones.Remove(number); }
                 foreach (FileDescription file in version.Files.Where(f => !_tombstones.ContainsKey(f.Number)).OrderBy(f => f.Level).Take(32))
                 {
                     try { await using SstInspection table = await db.OpenSstAsync(file.Number, ct: ct); _tombstones[file.Number] = table.Properties.Entries == 0 ? 0 : table.Properties.Tombstones / (double)table.Properties.Entries; }
@@ -175,7 +186,7 @@ internal sealed class LsmProjection : ILsmProjection, IDisposable
                             if (wal is { } number) { _flushWals[job.JobId] = number; }
                         }
                         bool finished = job.Kind == EngineJobKind.Compaction
-                            ? job.InputFileNumbers.Count == 0 || !job.InputFileNumbers.All(live.Contains)
+                            ? job.InputFileNumbers.Count == 0 || !InputsAtBeginLevels(job, live)
                             : stats.ImmutableCount == 0 || (wal is not null && !immutableWals.Contains(wal.Value));
                         if (!finished) { continue; }
                         _jobs.Remove(job.JobId); _flushWals.Remove(job.JobId);

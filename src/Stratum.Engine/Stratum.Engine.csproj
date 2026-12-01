@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <RootNamespace>Stratum</RootNamespace>
+    <PackageId>Stratum.Engine</PackageId>
+    <Description>An embeddable LSM-tree key-value storage engine for .NET with a write-ahead log, snapshots, ordered iterators, leveled compaction and verification and repair tooling. No native dependencies.</Description>
+    <PackageTags>lsm;key-value;storage-engine;database;embedded;wal;nosql</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
     <!-- Required by LibraryImport-generated interop in IO/PlatformDurability (ADR 0012).
@@ -21,6 +24,10 @@
     <InternalsVisibleTo Include="Stratum.Engine.Tests" />
     <InternalsVisibleTo Include="Stratum.Engine.IntegrationTests" />
     <InternalsVisibleTo Include="Stratum.Fuzz" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="PACKAGE.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

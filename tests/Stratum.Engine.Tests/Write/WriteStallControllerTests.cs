@@ -363,7 +363,36 @@ public sealed class WriteStallControllerTests
 
         await Task.WhenAll(writers).WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
         Assert.Equal(8, admitted);
+
+        // The state is the outcome of the latest evaluation. A writer woken by an early pulse may evaluate while the
+        // level is still in the slowdown range (8 to 11), and all writers can be admitted before the level drops
+        // further, so the state after the last writer is Slowdown or Normal depending on scheduling. The next
+        // evaluation at the final level settles it.
+        Assert.Equal(StallAction.Proceed, await controller.AdmitAsync(signal, CancellationToken.None));
         Assert.Equal(StallState.Normal, controller.State);
+    }
+
+    [Fact]
+    public async Task StateReflectsTheLatestEvaluationNotTheCurrentInputs()
+    {
+        var harness = new Harness(Options with { WriteSlowdown = TimeSpan.Zero }) { Inputs = new StallInputs(12, 0, null) };
+        var signal = new ChangeSignal();
+
+        ValueTask<StallAction> admission = harness.Controller.AdmitAsync(signal, CancellationToken.None);
+        Assert.False(admission.IsCompleted);
+
+        // Progress into the slowdown range wakes the stopped admission; with no slowdown delay it proceeds there.
+        harness.Inputs = new StallInputs(9, 0, null);
+        signal.Pulse();
+        Assert.Equal(StallAction.Proceed, await admission);
+        Assert.Equal(StallState.Slowdown, harness.Controller.State);
+
+        // Later progress changes nothing until something evaluates again.
+        harness.Inputs = new StallInputs(0, 0, null);
+        signal.Pulse();
+        Assert.Equal(StallState.Slowdown, harness.Controller.State);
+        Assert.Equal(StallAction.Proceed, await harness.Controller.AdmitAsync(signal, CancellationToken.None));
+        Assert.Equal(StallState.Normal, harness.Controller.State);
     }
 
     private sealed class RecordingSink : IEngineEventSink

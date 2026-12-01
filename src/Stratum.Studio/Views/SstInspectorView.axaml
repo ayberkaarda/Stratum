@@ -16,11 +16,11 @@
   <UserControl.Resources>
     <DataTemplate x:Key="KeyValueRow" x:DataType="vm:KeyValueRowViewModel">
       <Grid ColumnDefinitions="150,*" ColumnSpacing="10" Margin="0,0,0,4">
-        <TextBlock Classes="monoSmall tertiary" Text="{Binding Key}" TextTrimming="CharacterEllipsis" />
-        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6">
-          <TextBlock Classes="mono" Text="{Binding Value}" TextTrimming="CharacterEllipsis" />
-          <TextBlock Classes="mono tertiary" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
-        </StackPanel>
+        <TextBlock Classes="monoSmall tertiary" Text="{Binding Key}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Key}" />
+        <Grid Grid.Column="1" ColumnDefinitions="*,Auto" ColumnSpacing="6">
+          <TextBlock Classes="mono" Text="{Binding Value}" TextTrimming="CharacterEllipsis" ToolTip.Tip="{Binding Value}" />
+          <TextBlock Grid.Column="1" Classes="mono tertiary" Text="{Binding Note}" IsVisible="{Binding Note, Converter={x:Static StringConverters.IsNotNullOrEmpty}}" />
+        </Grid>
       </Grid>
     </DataTemplate>
   </UserControl.Resources>

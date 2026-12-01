@@ -1,0 +1,197 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*.*.*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing release tag (v1.0.0)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      commit: ${{ steps.tag.outputs.commit }}
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - name: Resolve existing version tag
+        id: tag
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
+        run: |
+          [[ "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 1
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > /dev/null
+          commit=$(gh api "repos/$GITHUB_REPOSITORY/commits/$RELEASE_TAG" --jq .sha)
+          version=${RELEASE_TAG#v}
+          declared=$(gh api "repos/$GITHUB_REPOSITORY/contents/Directory.Build.props?ref=$commit" --jq .content \
+            | base64 --decode \
+            | python3 -c 'import sys, xml.etree.ElementTree as E; print(E.parse(sys.stdin).findtext(".//Version"))')
+          if [[ "$version" != "$declared" ]]; then
+            echo '::error::Release tag must match Version in Directory.Build.props.'
+            exit 1
+          fi
+          echo "tag=$RELEASE_TAG" >> "$GITHUB_OUTPUT"
+          echo "commit=$commit" >> "$GITHUB_OUTPUT"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+  binaries:
+    needs: resolve
+    env:
+      RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            rid: win-x64
+          - os: ubuntu-latest
+            rid: linux-x64
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Install Linux Native AOT prerequisites
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+      - name: Restore
+        run: dotnet restore Stratum.slnx
+      - name: Build
+        shell: bash
+        run: dotnet build Stratum.slnx -c Release --no-restore -warnaserror -p:Version="$RELEASE_VERSION"
+      - name: Test
+        run: dotnet test --solution Stratum.slnx -c Release --no-build
+      - name: Verify formatting
+        run: dotnet format Stratum.slnx --verify-no-changes --no-restore
+      - name: Replay fuzz corpus and regression inputs
+        run: dotnet run --project fuzz/Stratum.Fuzz -c Release --no-build -- replay fuzz/Stratum.Fuzz/Corpus fuzz/Stratum.Fuzz/Regressions
+      - name: Publish Studio
+        shell: bash
+        run: dotnet publish src/Stratum.Studio -c Release -p:PublishProfile=${{ matrix.rid }} -p:Version="$RELEASE_VERSION" -warnaserror -o artifacts/studio
+      - name: Publish Native AOT CLI
+        shell: bash
+        run: dotnet publish src/Stratum.Cli -c Release -r ${{ matrix.rid }} --self-contained true -p:Version="$RELEASE_VERSION" -p:PublishAot=true -p:DebugType=none -p:CopyDebugSymbolFilesFromPackages=false -p:PublishDocumentationFiles=false -p:PublishReferencesDocumentationFiles=false -warnaserror -o artifacts/cli
+      - name: Package applications
+        shell: pwsh
+        env:
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+          RELEASE_RID: ${{ matrix.rid }}
+        run: |
+          New-Item -ItemType Directory -Force artifacts/packages | Out-Null
+          foreach ($product in @('studio', 'cli')) {
+            Get-ChildItem "artifacts/$product" -Recurse -File |
+              Where-Object { $_.Extension -in '.pdb', '.dbg', '.xml' } |
+              Remove-Item -Force
+            Copy-Item LICENSE, THIRD-PARTY-NOTICES.md "artifacts/$product/"
+            $name = "stratum-$product-$env:RELEASE_TAG-$env:RELEASE_RID"
+            if ($IsWindows) {
+              Compress-Archive -Path "artifacts/$product/*" -DestinationPath "artifacts/packages/$name.zip"
+            } else {
+              tar -czf "artifacts/packages/$name.tar.gz" -C "artifacts/$product" .
+              if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+            }
+          }
+      - name: Upload application archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-${{ matrix.rid }}
+          path: artifacts/packages/*
+          if-no-files-found: error
+
+  packages:
+    needs: resolve
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out release source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - name: Set up .NET
+        uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          global-json-file: global.json
+      - name: Pack libraries and symbols
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          for project in Stratum.Abstractions Stratum.Engine; do
+            dotnet pack "src/$project" -c Release -warnaserror \
+              -p:Version="$RELEASE_VERSION" -p:PackageVersion="$RELEASE_VERSION" -p:IncludeSymbols=true \
+              -p:SymbolPackageFormat=snupkg -o artifacts/packages
+          done
+          test "$(find artifacts/packages -name '*.nupkg' | wc -l)" -eq 2
+          test "$(find artifacts/packages -name '*.snupkg' | wc -l)" -eq 2
+      - name: Upload NuGet archives
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-nuget
+          path: artifacts/packages/*
+          if-no-files-found: error
+
+  release:
+    needs: [resolve, binaries, packages]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - name: Check out release notes
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.resolve.outputs.commit }}
+          persist-credentials: false
+      - name: Download archives and compute checksums
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p artifacts/release
+          for artifact in release-win-x64 release-linux-x64 release-nuget; do
+            gh run download "$GITHUB_RUN_ID" --repo "$GITHUB_REPOSITORY" \
+              --name "$artifact" --dir artifacts/release
+          done
+          cd artifacts/release
+          sha256sum *.zip *.tar.gz *.nupkg *.snupkg > SHA256SUMS
+      - name: Create or update GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ needs.resolve.outputs.tag }}
+        run: |
+          notes="docs/releases/$RELEASE_TAG.md"
+          if [[ ! -f "$notes" ]]; then
+            notes="$RUNNER_TEMP/release-notes.md"
+            printf 'Stratum %s\n\nStudio, Native AOT CLI, NuGet packages and SHA-256 checksums.\n' "$RELEASE_TAG" > "$notes"
+          fi
+          if gh release view "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release upload "$RELEASE_TAG" artifacts/release/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --title "Stratum $RELEASE_TAG" --notes-file "$notes"
+          else
+            gh release create "$RELEASE_TAG" artifacts/release/* \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --title "Stratum $RELEASE_TAG" --notes-file "$notes"
+          fi

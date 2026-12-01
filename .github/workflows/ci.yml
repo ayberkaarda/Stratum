@@ -63,6 +63,11 @@ jobs:
       - name: Publish CLI with Native AOT
         run: dotnet publish src/Stratum.Cli -c Release -r ${{ matrix.rid }} -p:PublishAot=true -warnaserror -o artifacts/cli/${{ matrix.rid }}
 
+      - name: Pack library packages
+        run: |
+          dotnet pack src/Stratum.Abstractions -c Release --no-build -warnaserror -o artifacts/packages
+          dotnet pack src/Stratum.Engine -c Release --no-build -warnaserror -o artifacts/packages
+
       - name: Upload coverage
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

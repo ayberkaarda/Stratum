@@ -21,6 +21,22 @@ public sealed class ChangeSignalTests
     }
 
     [Fact]
+    public async Task PulseWithoutAnObserverDoesNotCompleteALaterTask()
+    {
+        var signal = new ChangeSignal();
+        signal.Pulse();
+        signal.Pulse();
+
+        Task next = signal.Next;
+        Assert.False(next.IsCompleted);
+        Assert.Same(next, signal.Next);
+
+        signal.Pulse();
+        await next.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
+        Assert.False(signal.Next.IsCompleted);
+    }
+
+    [Fact]
     public async Task WaiterLoopObservesAPulseRacingWithItsCheck()
     {
         var signal = new ChangeSignal();

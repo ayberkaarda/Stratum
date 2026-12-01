@@ -6,7 +6,8 @@ namespace Stratum.Benchmarks;
 /// <summary>
 /// Entry point. Without arguments of its own it behaves like the BenchmarkDotNet switcher (use <c>--filter</c>,
 /// <c>--list</c>, ...). <c>--smoke</c> runs every workload in-process with a tiny dataset and a short job and exits
-/// non-zero when a benchmark fails.
+/// non-zero when a benchmark fails. <c>--alloc-profile</c> runs one fill and one seek workload and attributes their
+/// allocations to types (see <see cref="AllocationProfile"/>).
 /// </summary>
 internal static class Program
 {
@@ -15,6 +16,11 @@ internal static class Program
 
     private static int Main(string[] args)
     {
+        if (args.Contains(AllocationProfile.Flag, StringComparer.Ordinal))
+        {
+            return AllocationProfile.Run();
+        }
+
         var switcher = BenchmarkSwitcher.FromAssembly(typeof(Program).Assembly);
         if (!args.Contains(SmokeFlag, StringComparer.Ordinal))
         {

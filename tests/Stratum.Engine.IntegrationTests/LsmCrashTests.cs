@@ -44,7 +44,10 @@ public sealed class LsmCrashTests(ITestOutputHelper output)
         Assert.False(fileSystem.FileExists(Path.Combine(path, "900002.dbtmp")));
     }
 
-    [Theory(Timeout = 45000)]
+    // Each row replays about 1,000 to 2,500 crash recoveries; the duration scales with CPU contention (about 6 s
+    // unloaded, up to 75 s with ten test processes on two cores) while the slowest single recovery stays below one
+    // second. The summary line reports that slowest recovery so a hang stands out from slowness.
+    [Theory(Timeout = 180000)]
     [InlineData("rotation")]
     [InlineData("flush")]
     [InlineData("compaction")]
@@ -61,6 +64,8 @@ public sealed class LsmCrashTests(ITestOutputHelper output)
         var counts = new Dictionary<FileSystemBoundary, int>();
         var failures = new List<string>();
         int runs = 0;
+        TimeSpan slowest = TimeSpan.Zero;
+        string slowestName = string.Empty;
         FileSystemBoundary[] expected = baseline.Boundaries.Where(boundary => IsMutation(boundary.Operation)).ToArray();
         for (int boundaryIndex = 0; boundaryIndex < expected.Length; boundaryIndex++)
         {
@@ -76,7 +81,15 @@ public sealed class LsmCrashTests(ITestOutputHelper output)
                 for (int repetition = 0; repetition < repetitions; repetition++)
                 {
                     runs++;
+                    long started = Stopwatch.GetTimestamp();
                     Exception? failure = await Record.ExceptionAsync(() => CheckAsync(path, scenario, target, occurrence, damage, expected, boundaryIndex));
+                    TimeSpan duration = Stopwatch.GetElapsedTime(started);
+                    if (duration > slowest)
+                    {
+                        slowest = duration;
+                        slowestName = $"{target.Operation}/{target.Timing}/{target.Path} #{occurrence}, {name}";
+                    }
+
                     if (failure is not null)
                     {
                         string message = $"{scenario}: {target.Operation}/{target.Timing}/{target.Path} #{occurrence}, {name}, repetition {repetition}: {failure}";
@@ -100,7 +113,7 @@ public sealed class LsmCrashTests(ITestOutputHelper output)
                 "The workload must roll the manifest after the snapshot installed during open.");
             Assert.Contains(counts.Keys, item => item.Operation == FileSystemOperation.Delete && item.Path == ".sst");
         }
-        output.WriteLine($"{scenario}: {counts.Values.Sum()} boundaries, {runs} crash recoveries, {failures.Count} failures, {elapsed.Elapsed.TotalSeconds:F2}s.");
+        output.WriteLine($"{scenario}: {counts.Values.Sum()} boundaries, {runs} crash recoveries, {failures.Count} failures, {elapsed.Elapsed.TotalSeconds:F2}s, slowest recovery {slowest.TotalMilliseconds:F0} ms at {slowestName}.");
         Assert.True(failures.Count == 0, string.Join(Environment.NewLine, failures.Take(12)));
     }
 

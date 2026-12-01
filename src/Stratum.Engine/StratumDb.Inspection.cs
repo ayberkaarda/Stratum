@@ -8,6 +8,13 @@ namespace Stratum;
 public sealed partial class StratumDb
 {
     /// <summary>Opens a live table and prevents collection until the inspection is disposed.</summary>
+    /// <remarks>Dispose the inspection promptly: it pins the file, which delays its removal after compaction.</remarks>
+    /// <param name="fileNumber">The number of a table referenced by the current version.</param>
+    /// <param name="options">The inspection options; null uses the comparer and prefix extractor of the database.</param>
+    /// <param name="ct">Cancels the open.</param>
+    /// <returns>The inspection of the table.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No live table has this number.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the database is disposed.</exception>
     public ValueTask<SstInspection> OpenSstAsync(ulong fileNumber, InspectionOptions? options = null,
         CancellationToken ct = default) => OpenLiveTable(fileNumber, options, ct);
 
@@ -51,10 +58,21 @@ public sealed partial class StratumDb
     }
 
     /// <summary>Opens an active or immutable WAL and prevents its collection.</summary>
+    /// <remarks>The inspection of the active segment reads the bytes written so far; writes may continue.</remarks>
+    /// <param name="fileNumber">The number of the active or a sealed write-ahead log segment.</param>
+    /// <param name="options">The inspection options; null uses the comparer and prefix extractor of the database.</param>
+    /// <param name="ct">Cancels the open.</param>
+    /// <returns>The inspection of the segment.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">No live segment has this number.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the database is disposed.</exception>
     public ValueTask<LogInspection> OpenWalAsync(ulong fileNumber, InspectionOptions? options = null,
         CancellationToken ct = default) => OpenLiveLog(fileNumber, false, options, ct);
 
     /// <summary>Opens the live manifest and prevents its collection.</summary>
+    /// <param name="options">The inspection options; null uses the comparer and prefix extractor of the database.</param>
+    /// <param name="ct">Cancels the open.</param>
+    /// <returns>The inspection of the manifest.</returns>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the database is disposed.</exception>
     public ValueTask<LogInspection> OpenManifestAsync(InspectionOptions? options = null,
         CancellationToken ct = default) => OpenLiveLog(0, true, options, ct);
 

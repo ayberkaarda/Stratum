@@ -86,12 +86,21 @@ public sealed class EnginePagesServiceTests
         await using ServiceDatabase database = new(); Assert.True((await database.OpenAsync()).Succeeded);
         using LsmProjection projection = new(database.Session, database.Events, database.Dispatcher, TimeProvider.System);
         EngineMaintenance maintenance = new(database.Session);
+        // Engine events reach the hub on a background consumer after the maintenance call returns; the
+        // projection subscribed first, so once this handler sees a succeeded end the projection has it too.
+        TaskCompletionSource flushEnded = new(TaskCreationOptions.RunContinuationsAsynchronously), compactionEnded = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        database.Events.Received += value =>
+        {
+            if (value.Job?.Status != JobStatus.Succeeded) { return; }
+            if (value.Kind == EngineEventKind.FlushEnd) { flushEnded.TrySetResult(); } else if (value.Kind == EngineEventKind.CompactionEnd) { compactionEnded.TrySetResult(); }
+        };
         for (int round = 0; round < 3; round++)
         {
             await database.Session.RunAsync(async (db, ct) => { for (int i = 0; i < 100; i++) { await db.PutAsync(BitConverter.GetBytes(i), new byte[100], ct: ct); } return true; }, TestContext.Current.CancellationToken);
             Assert.True((await maintenance.FlushAsync(TestContext.Current.CancellationToken)).Succeeded);
         }
         Assert.True((await maintenance.CompactRangeAsync(null, null, TestContext.Current.CancellationToken)).Succeeded);
+        await Task.WhenAll(flushEnded.Task, compactionEnded.Task).WaitAsync(TestContext.Current.CancellationToken);
         await projection.RefreshAsync(TestContext.Current.CancellationToken); Assert.NotNull(projection.Current); Assert.True(projection.Current.FileCount > 0);
         Assert.Equal(await database.Session.RunAsync((db, _) => db.DescribeCurrentVersion().Id, TestContext.Current.CancellationToken), projection.Current.VersionId);
         projection.IsLive = false; LsmTreeModel frozen = projection.Current;
@@ -102,6 +111,26 @@ public sealed class EnginePagesServiceTests
         Assert.Empty(projection.Current.Jobs);
         await database.Session.CloseAsync(TestContext.Current.CancellationToken); Assert.Null(projection.Current); Assert.Empty(projection.RecentEvents);
         Assert.True((await database.OpenAsync(OpenMode.OpenExisting)).Succeeded); projection.IsLive = true; await projection.RefreshAsync(TestContext.Current.CancellationToken); Assert.NotEqual(frozen.SessionId, projection.Current!.SessionId);
+    }
+    [Fact]
+    public async Task Projection_retires_an_installed_trivial_move_whose_end_event_has_not_arrived()
+    {
+        await using ServiceDatabase database = new(); Assert.True((await database.OpenAsync()).Succeeded);
+        using LsmProjection projection = new(database.Session, database.Events, database.Dispatcher, TimeProvider.System);
+        EngineMaintenance maintenance = new(database.Session);
+        await database.Session.RunAsync(async (db, ct) => { for (int i = 0; i < 100; i++) { await db.PutAsync(BitConverter.GetBytes(i), new byte[100], ct: ct); } return true; }, TestContext.Current.CancellationToken);
+        Assert.True((await maintenance.FlushAsync(TestContext.Current.CancellationToken)).Succeeded);
+        FileDescription flushed = await database.Session.RunAsync((db, _) => db.DescribeCurrentVersion().Files.Single(), TestContext.Current.CancellationToken);
+        DateTimeOffset started = DateTimeOffset.UtcNow;
+        Assert.True((await maintenance.CompactRangeAsync(null, null, TestContext.Current.CancellationToken)).Succeeded);
+        FileDescription moved = await database.Session.RunAsync((db, _) => db.DescribeCurrentVersion().Files.Single(), TestContext.Current.CancellationToken);
+        Assert.Equal(flushed.Number, moved.Number); Assert.NotEqual(flushed.Level, moved.Level);
+        // The begin event of a trivial move whose end event is still queued (or was dropped): the input
+        // file keeps its number after install, so only its level shows that the job finished.
+        database.Events.OnEvent(new(1000000, started, database.Session.Options.MetricsLabel, 0, EngineEventKind.CompactionBegin,
+            new(999, JobStatus.Running, [flushed], [], flushed.SizeBytes, 0, TimeSpan.Zero), null, null, null));
+        await projection.RefreshAsync(TestContext.Current.CancellationToken);
+        Assert.Empty(projection.Current!.Jobs);
     }
     [Fact]
     public async Task Maintenance_refuses_read_only_session()

@@ -132,21 +132,21 @@ Attribution notes:
 | UI-CON | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | 0011 |
 | UI-KEY | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | UI-EDT | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-LSM | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-MET | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-SST | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-WAL | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-LAB | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-LSM | 6B | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-MET | 6B | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-SST | 6B | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-WAL | 6B | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-LAB | 6B | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | UI-SNP | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | TL-CLI | 5 | qa-tooling | verified | `src/Stratum.Cli/` | `tests/Stratum.Cli.Tests/` | — |
 | TL-BEN | 5 | qa-tooling | verified | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
 | TL-CI | 1 | core | verified | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
-| QA-UNI | 1–6 | all | done | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
+| QA-UNI | 1–6 | all | verified | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
 | QA-MOD | 2, 4, 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-CRS | 2, 4, 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-STR | 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-FUZ | 5 | qa-tooling | verified | `fuzz/Stratum.Fuzz/` | `fuzz/Stratum.Fuzz.Tests/`, `tests/Stratum.Engine.Tests/SSTable/` | — |
-| QA-HDL | 6B | studio | done | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
+| QA-HDL | 6B | studio | verified | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
 
 Notes on the table:
 
@@ -178,3 +178,4 @@ The following are binding. They are not implemented, no extension points or hook
 | 5 | Phase 4 nodes set to `verified`. QA-MOD, QA-CRS, QA-STR, QA-FUZ, DU-VFY, API-INS, API-DB, TL-CLI and TL-BEN set to `done`. Paths updated: verification and inspection partials of `StratumDb`, the WAL boundary, the CLI test project and the fuzz test project. File pins in the version set serve DU-VFY and API-INS jointly and are honored by VS-GC. |
 | 6A | Phase 5 nodes set to `verified`. UI-CON, UI-KEY, UI-EDT and UI-SNP set to `done`: Studio shell, theme from the design tokens (light and dark), connection, key explorer with value editor and pending batch, snapshot manager; verified headless only. The snapshot manager shows a pinned-version count instead of a per-version table because the public API exposes only the count. |
 | 6B | 6A nodes set to `verified`. UI-LSM, UI-MET, UI-SST, UI-WAL, UI-LAB, QA-HDL and QA-UNI set to `done`: LSM tree visualizer, metrics dashboard with custom-drawn charts (ADR 0013), SSTable and WAL inspectors, workload lab; headless view, control and view-model tests in both themes and under non-English cultures. |
+| 7 | Release readiness: profiling-driven tuning (writes +48 to +62 percent with 169 B/op instead of 1,792 B/op; seek random +79 percent with no allocation; see docs/TUNING.md), XML documentation on the public surface, NuGet package metadata (packed in CI, not published), self-contained Studio publish profiles, release and weekly fuzzing workflows, README with real Studio screenshots. All nodes `verified`. |

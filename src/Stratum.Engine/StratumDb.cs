@@ -17,8 +17,11 @@ namespace Stratum;
 /// <para>
 /// Every mutation is an atomic batch with a contiguous sequence range. Writes pass a bounded admission queue and one
 /// writer loop that appends each group of batches to the write-ahead log, applies the strongest requested sync mode,
-/// inserts the entries into the active MemTable and only then publishes them. An acknowledged write is visible to
-/// every later read. It is durable when it was written with <see cref="SyncMode.Always"/>, or once a later
+/// inserts the entries into the active MemTable and only then publishes them. A read without a snapshot sees every
+/// write acknowledged before the read started. A read or iterator that uses a snapshot sees exactly the state at the
+/// snapshot's sequence. An iterator created without a snapshot sees the state as of its creation for its whole
+/// lifetime, so writes, overwrites and deletions acknowledged after that are not visible to it.
+/// A write is durable when it used <see cref="SyncMode.Always"/>, or once a later
 /// <see cref="FlushAsync"/> or a clean <see cref="DisposeAsync"/> completes; <see cref="SyncMode.Interval"/> writes
 /// normally become durable within one <see cref="StratumOptions.SyncInterval"/>.
 /// </para>
@@ -32,8 +35,10 @@ namespace Stratum;
 /// case the damaged records are skipped.
 /// </para>
 /// <para>
-/// Reads and iterators are lock-free and see a consistent sequence: never part of a batch. Snapshots retain a
-/// sequence for later reads. All members are thread-safe; iterator instances are single-consumer.
+/// Reads see a consistent sequence: never part of a batch. Searching the MemTables is lock-free, but taking a view,
+/// resolving a snapshot or creating an iterator briefly takes the metadata lock, and writes pass the admission queue
+/// and its lock. Snapshots retain a sequence for later reads. All members are thread-safe; iterator instances are
+/// single-consumer.
 /// </para>
 /// </remarks>
 public sealed partial class StratumDb : IAsyncDisposable
@@ -152,6 +157,19 @@ public sealed partial class StratumDb : IAsyncDisposable
     private Exception? Failure => _writer?.Failure ?? _versions.Failure;
 
     /// <summary>Opens, and if allowed creates, the database in <paramref name="path"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// The open takes an exclusive lock on the directory, replays the manifest and every live write-ahead log segment
+    /// and returns once the database is ready. A directory can be open in one instance at a time. Dispose the result
+    /// with <c>await using</c> so that a clean shutdown flushes pending writes.
+    /// </para>
+    /// <example>
+    /// <code>
+    /// await using StratumDb db = await StratumDb.OpenAsync("data/mydb", new StratumOptions());
+    /// await db.PutAsync("key"u8.ToArray(), "value"u8.ToArray());
+    /// </code>
+    /// </example>
+    /// </remarks>
     /// <param name="path">The database directory.</param>
     /// <param name="options">The options; validated and fixed for the lifetime of the instance.</param>
     /// <param name="ct">Honored until the database lock is taken.</param>
@@ -212,72 +230,149 @@ public sealed partial class StratumDb : IAsyncDisposable
     }
 
     /// <summary>Stores <paramref name="value"/> under <paramref name="key"/>.</summary>
+    /// <remarks>
+    /// The write is a one-operation batch and is safe to call from many threads. The key and value memory must stay
+    /// unchanged until the returned task completes. Durability follows <see cref="WriteOptions.SyncMode"/>, or
+    /// <see cref="StratumOptions.SyncMode"/> when it is null.
+    /// </remarks>
     /// <param name="key">The key; 1 to 4096 bytes.</param>
     /// <param name="value">The value; at most 4194304 bytes. An empty value is distinct from a deletion.</param>
     /// <param name="options">The write options; null uses the database sync mode.</param>
     /// <param name="ct">Honored until the write is admitted.</param>
     /// <returns>A task that completes when the write is visible and meets its sync mode.</returns>
-    public async ValueTask PutAsync(ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> value,
+    /// <exception cref="ArgumentException">The key or value length is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The sync mode is not a defined value.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.ReadOnly"/>,
+    /// <see cref="StratumErrorCode.Disposed"/>, <see cref="StratumErrorCode.Io"/> or
+    /// <see cref="StratumErrorCode.BackgroundFailure"/>.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled before the write was admitted.</exception>
+    public ValueTask PutAsync(ReadOnlyMemory<byte> key, ReadOnlyMemory<byte> value,
         WriteOptions? options = null, CancellationToken ct = default)
     {
-        ValidateKey(key.Span, nameof(key));
-        if (value.Length > WriteBatchFormat.MaxValueLength)
+        // Not an async method: an admitted write completes through its pooled request without a state machine box.
+        // Argument and state errors are still reported through the returned task, as an async method would.
+        WriteQueue writer;
+        SyncMode mode;
+        try
         {
-            throw new ArgumentException(
-                $"The value length must not exceed {WriteBatchFormat.MaxValueLength} bytes.", nameof(value));
+            ValidateKey(key.Span, nameof(key));
+            if (value.Length > WriteBatchFormat.MaxValueLength)
+            {
+                throw new ArgumentException(
+                    $"The value length must not exceed {WriteBatchFormat.MaxValueLength} bytes.", nameof(value));
+            }
+
+            mode = ResolveMode(options);
+            ValidateSingleSize(WriteQueue.GetSingleLength(EntryType.Put, key.Length, value.Length), nameof(value));
+            writer = GetWriter();
+        }
+        catch (Exception error)
+        {
+            return ValueTask.FromException(error);
         }
 
-        SyncMode mode = ResolveMode(options);
-        ValidateSingleSize(WriteQueue.GetSingleLength(EntryType.Put, key.Length, value.Length), nameof(value));
-        await GetWriter().SubmitAsync(EntryType.Put, key, value, mode, ct).ConfigureAwait(false);
+        return writer.SubmitAsync(EntryType.Put, key, value, mode, ct);
     }
 
     /// <summary>Deletes <paramref name="key"/>.</summary>
+    /// <remarks>Deleting an absent key succeeds. Snapshots and iterators created earlier keep seeing the old value.</remarks>
     /// <param name="key">The key; 1 to 4096 bytes.</param>
     /// <param name="options">The write options; null uses the database sync mode.</param>
     /// <param name="ct">Honored until the write is admitted.</param>
     /// <returns>A task that completes when the deletion is visible and meets its sync mode.</returns>
-    public async ValueTask DeleteAsync(ReadOnlyMemory<byte> key, WriteOptions? options = null,
+    /// <exception cref="ArgumentException">The key length is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The sync mode is not a defined value.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.ReadOnly"/>,
+    /// <see cref="StratumErrorCode.Disposed"/>, <see cref="StratumErrorCode.Io"/> or
+    /// <see cref="StratumErrorCode.BackgroundFailure"/>.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled before the write was admitted.</exception>
+    public ValueTask DeleteAsync(ReadOnlyMemory<byte> key, WriteOptions? options = null,
         CancellationToken ct = default)
     {
-        ValidateKey(key.Span, nameof(key));
-        SyncMode mode = ResolveMode(options);
-        ValidateSingleSize(WriteQueue.GetSingleLength(EntryType.Delete, key.Length, 0), nameof(key));
-        await GetWriter().SubmitAsync(EntryType.Delete, key, default, mode, ct).ConfigureAwait(false);
+        WriteQueue writer;
+        SyncMode mode;
+        try
+        {
+            ValidateKey(key.Span, nameof(key));
+            mode = ResolveMode(options);
+            ValidateSingleSize(WriteQueue.GetSingleLength(EntryType.Delete, key.Length, 0), nameof(key));
+            writer = GetWriter();
+        }
+        catch (Exception error)
+        {
+            return ValueTask.FromException(error);
+        }
+
+        return writer.SubmitAsync(EntryType.Delete, key, default, mode, ct);
     }
 
     /// <summary>Applies every operation of <paramref name="batch"/> atomically.</summary>
+    /// <remarks>
+    /// <para>
+    /// All operations receive one contiguous sequence range: a reader or snapshot sees all of them or none, and after
+    /// a crash recovery restores all of them or none. Durability follows <see cref="WriteOptions.SyncMode"/>; when
+    /// concurrent writes share a commit group, the strongest mode among them governs the group.
+    /// </para>
+    /// <example>
+    /// <code>
+    /// using var batch = new WriteBatch();
+    /// batch.Put("a"u8, "1"u8).Delete("b"u8);
+    /// await db.WriteAsync(batch, new WriteOptions { SyncMode = SyncMode.Always });
+    /// </code>
+    /// </example>
+    /// </remarks>
     /// <param name="batch">The batch; it must not be mutated or disposed until the returned task completes. An empty
     /// batch completes immediately without consuming a sequence.</param>
     /// <param name="options">The write options; null uses the database sync mode.</param>
     /// <param name="ct">Honored until the batch is admitted.</param>
     /// <returns>A task that completes when the batch is visible and meets its sync mode.</returns>
-    public async ValueTask WriteAsync(WriteBatch batch, WriteOptions? options = null, CancellationToken ct = default)
+    /// <exception cref="ArgumentNullException"><paramref name="batch"/> is null.</exception>
+    /// <exception cref="ArgumentException">The batch exceeds <see cref="StratumOptions.MaxBatchOperations"/> or
+    /// <see cref="StratumOptions.MaxBatchBytes"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">The sync mode is not a defined value.</exception>
+    /// <exception cref="ObjectDisposedException">The batch has been disposed.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.ReadOnly"/>,
+    /// <see cref="StratumErrorCode.Disposed"/>, <see cref="StratumErrorCode.Io"/> or
+    /// <see cref="StratumErrorCode.BackgroundFailure"/>.</exception>
+    /// <exception cref="OperationCanceledException">The token was canceled before the batch was admitted.</exception>
+    public ValueTask WriteAsync(WriteBatch batch, WriteOptions? options = null, CancellationToken ct = default)
     {
-        ArgumentNullException.ThrowIfNull(batch);
-        batch.GetShape(out int count, out int encodedSize);
-        if (count > _options.MaxBatchOperations)
+        WriteQueue writer;
+        SyncMode mode;
+        int count;
+        int encodedSize;
+        try
         {
-            throw new ArgumentException(
-                $"The batch holds more than {_options.MaxBatchOperations} operations.", nameof(batch));
+            ArgumentNullException.ThrowIfNull(batch);
+            batch.GetShape(out count, out encodedSize);
+            if (count > _options.MaxBatchOperations)
+            {
+                throw new ArgumentException(
+                    $"The batch holds more than {_options.MaxBatchOperations} operations.", nameof(batch));
+            }
+
+            if (encodedSize > _options.MaxBatchBytes)
+            {
+                throw new ArgumentException(
+                    $"The batch representation exceeds {_options.MaxBatchBytes} bytes.", nameof(batch));
+            }
+
+            mode = ResolveMode(options);
+            writer = GetWriter();
+            if (count == 0)
+            {
+                // No sequence, record or sync, but the same answer a non-empty batch would get on a stopped write
+                // path.
+                writer.ThrowIfStopped();
+                return ValueTask.CompletedTask;
+            }
+        }
+        catch (Exception error)
+        {
+            return ValueTask.FromException(error);
         }
 
-        if (encodedSize > _options.MaxBatchBytes)
-        {
-            throw new ArgumentException(
-                $"The batch representation exceeds {_options.MaxBatchBytes} bytes.", nameof(batch));
-        }
-
-        SyncMode mode = ResolveMode(options);
-        WriteQueue writer = GetWriter();
-        if (count == 0)
-        {
-            // No sequence, record or sync, but the same answer a non-empty batch would get on a stopped write path.
-            writer.ThrowIfStopped();
-            return;
-        }
-
-        await writer.SubmitAsync(batch, count, encodedSize, mode, ct).ConfigureAwait(false);
+        return writer.SubmitAsync(batch, count, encodedSize, mode, ct);
     }
 
     /// <summary>Copies the visible value of <paramref name="key"/> into <paramref name="destination"/>.</summary>
@@ -326,12 +421,29 @@ public sealed partial class StratumDb : IAsyncDisposable
     }
 
     /// <summary>Creates an iterator over the keys visible now, or at <see cref="ReadOptions.Snapshot"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// The iterator pins the files it reads until it is disposed, which delays the removal of obsolete files and
+    /// of old versions; dispose it promptly. Disposing the database disposes every iterator it created. An iterator
+    /// is not thread-safe, but any number of iterators can run concurrently.
+    /// </para>
+    /// <example>
+    /// <code>
+    /// using StratumIterator it = db.CreateIterator();
+    /// for (it.SeekToFirst(); it.IsValid; it.Next())
+    /// {
+    ///     Process(it.Key, it.Value);
+    /// }
+    /// </code>
+    /// </example>
+    /// </remarks>
     /// <param name="options">The read options: a snapshot, an inclusive lower bound, an exclusive upper bound, a
     /// prefix, which requires a configured <see cref="StratumOptions.PrefixExtractor"/>, and the cache policy.</param>
     /// <returns>An unpositioned iterator; dispose it when done. It retains its sequence independently of the
     /// snapshot it was created from.</returns>
     /// <exception cref="ArgumentException">A prefix without an extractor, or a snapshot of another database.</exception>
     /// <exception cref="ObjectDisposedException">The snapshot is disposed.</exception>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the database is disposed.</exception>
     public StratumIterator CreateIterator(ReadOptions? options = null)
     {
         var settings = IteratorSettings.Create(options, _options);
@@ -371,7 +483,22 @@ public sealed partial class StratumDb : IAsyncDisposable
     }
 
     /// <summary>Retains the sequence visible now for later reads through <see cref="ReadOptions.Snapshot"/>.</summary>
+    /// <remarks>
+    /// <para>
+    /// While a snapshot is alive, compaction keeps every version it can see, so a long-lived snapshot increases disk
+    /// usage and read amplification. Dispose it as soon as the reads are done. A snapshot can be used from any thread
+    /// and only with the database that created it.
+    /// </para>
+    /// <example>
+    /// <code>
+    /// using Snapshot snapshot = db.AcquireSnapshot();
+    /// var options = new ReadOptions { Snapshot = snapshot };
+    /// bool found = db.TryGet("key"u8, buffer, options);
+    /// </code>
+    /// </example>
+    /// </remarks>
     /// <returns>The snapshot; dispose it to release retention. Disposing the database invalidates it.</returns>
+    /// <exception cref="StratumException"><see cref="StratumErrorCode.Disposed"/> when the database is disposed.</exception>
     public Snapshot AcquireSnapshot()
     {
         EnterCall();

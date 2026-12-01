@@ -34,11 +34,16 @@ internal sealed partial class OptionFieldViewModel : ObservableObject, INotifyDa
 
     public void Reset()
     {
-        Text = Kind == OptionFieldKind.Bytes ? FormatBytes(Convert.ToInt64(_defaultValue, CultureInfo.InvariantCulture)) : _defaultValue is TimeSpan duration ? $"{duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture)} ms" : Convert.ToString(_defaultValue, CultureInfo.InvariantCulture) ?? string.Empty;
-        IsOn = _defaultValue is true;
-        SelectedChoice = Choices.Count > 0 ? _defaultValue.ToString() : null;
+        SetValue(_defaultValue);
         SetError(null);
-        IsChanged = false;
+    }
+
+    public void SetValue(object value)
+    {
+        Text = Kind == OptionFieldKind.Bytes ? FormatBytes(Convert.ToInt64(value, CultureInfo.InvariantCulture)) : value is TimeSpan duration ? $"{duration.TotalMilliseconds.ToString(CultureInfo.InvariantCulture)} ms" : Convert.ToString(value, CultureInfo.InvariantCulture) ?? string.Empty;
+        IsOn = value is true;
+        SelectedChoice = Choices.Count > 0 ? value.ToString() : null;
+        UpdateChanged();
     }
 
     public IEnumerable GetErrors(string? propertyName) => Error is null ? Array.Empty<string>() : new[] { Error };

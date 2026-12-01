@@ -104,7 +104,8 @@ internal sealed partial class SnapshotsViewModel : PageViewModel, IDisposable
             else { row.AgeText = age; row.WritesSinceText = writes; row.UsedByText = used; row.IsOldest = oldest; }
         }
         Selected = Snapshots.FirstOrDefault(row => row.Id == selected);
-        Summary = $"{Snapshots.Count} live \u00b7 oldest retained sequence {DisplayFormat.Count(_snapshots.Snapshots.Count > 0 ? _snapshots.Snapshots[0].Sequence : visible)} \u00b7 {_monitor.Current?.PinnedVersionCount ?? 0} pinned versions";
+        int pinnedVersions = _monitor.Current?.PinnedVersionCount ?? 0;
+        Summary = $"{Snapshots.Count} live \u00b7 oldest retained sequence {DisplayFormat.Count(_snapshots.Snapshots.Count > 0 ? _snapshots.Snapshots[0].Sequence : visible)} \u00b7 {pinnedVersions} pinned {(pinnedVersions == 1 ? "version" : "versions")}";
         SequenceLine.Update(_snapshots.Snapshots, visible);
         UpdateDetails();
     }

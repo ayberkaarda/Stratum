@@ -2,6 +2,9 @@
 
   <PropertyGroup>
     <RootNamespace>Stratum</RootNamespace>
+    <PackageId>Stratum.Abstractions</PackageId>
+    <Description>Public contracts of the Stratum storage engine: options, errors, events, key comparers, snapshots, iterators and inspection models.</Description>
+    <PackageTags>lsm;key-value;storage-engine;database;embedded;abstractions</PackageTags>
     <IsAotCompatible>true</IsAotCompatible>
     <IsTrimmable>true</IsTrimmable>
   </PropertyGroup>
@@ -10,6 +13,10 @@
     <InternalsVisibleTo Include="Stratum.Engine" />
     <InternalsVisibleTo Include="Stratum.Engine.Tests" />
     <InternalsVisibleTo Include="Stratum.Engine.IntegrationTests" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="PACKAGE.md" Pack="true" PackagePath="\" />
   </ItemGroup>
 
 </Project>

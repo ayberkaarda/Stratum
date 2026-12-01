@@ -81,6 +81,51 @@ internal sealed partial class OptionsEditorViewModel : ObservableObject
         foreach (OptionFieldViewModel option in Groups[0].Fields.Where(option => option.IsReadOnly)) { option.IsOn = mode == OpenMode.CreateNew; }
         Groups[2].Fields[1].Text = string.IsNullOrEmpty(prefix) ? "none" : prefix;
     }
+    public void Load(DatabaseOptionsModel model)
+    {
+        _updating = true;
+        try
+        {
+            foreach (OptionFieldViewModel option in _fields)
+            {
+                option.SetValue(option.Name switch
+                {
+                    "ReadOnly" => (object)model.ReadOnly,
+                    "ParanoidChecks" => (object)model.ParanoidChecks,
+                    "SyncMode" => (object)model.SyncMode,
+                    "SyncInterval" => (object)model.SyncInterval,
+                    "MemTableBytes" => (object)model.MemTableBytes,
+                    "WriteQueueCapacity" => (object)model.WriteQueueCapacity,
+                    "WriteQueueBytes" => (object)model.WriteQueueBytes,
+                    "GroupCommitBytes" => (object)model.GroupCommitBytes,
+                    "MaxBatchBytes" => (object)model.MaxBatchBytes,
+                    "MaxBatchOperations" => (object)model.MaxBatchOperations,
+                    "MaxImmutableMemTables" => (object)model.MaxImmutableMemTables,
+                    "L0CompactionTrigger" => (object)model.L0CompactionTrigger,
+                    "L0SlowdownTrigger" => (object)model.L0SlowdownTrigger,
+                    "L0StopTrigger" => (object)model.L0StopTrigger,
+                    "WriteSlowdown" => (object)model.WriteSlowdown,
+                    "TargetFileBytes" => (object)model.TargetFileBytes,
+                    "Level1Bytes" => (object)model.Level1Bytes,
+                    "LevelSizeMultiplier" => (object)model.LevelSizeMultiplier,
+                    "DataBlockBytes" => (object)model.DataBlockBytes,
+                    "BloomBitsPerKey" => (object)model.BloomBitsPerKey,
+                    "PrefixBloomBitsPerKey" => (object)model.PrefixBloomBitsPerKey,
+                    "Compression" => (object)model.Compression,
+                    "ZstdLevel" => (object)model.ZstdLevel,
+                    "BlockCacheBytes" => (object)model.BlockCacheBytes,
+                    "BlockCacheShards" => (object)model.BlockCacheShards,
+                    "TableCacheCapacity" => (object)model.TableCacheCapacity,
+                    "EventQueueCapacity" => (object)model.EventQueueCapacity,
+                    "MetricsLabel" => (object)model.MetricsLabel,
+                    _ => throw new InvalidOperationException("Unrecognized option field."),
+                });
+            }
+        }
+        finally { _updating = false; }
+        Validate();
+        Changed?.Invoke(this, EventArgs.Empty);
+    }
     public DatabaseOptionsModel? TryBuild() => Validate();
     private DatabaseOptionsModel? Validate()
     {

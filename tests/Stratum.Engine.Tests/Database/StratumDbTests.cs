@@ -104,6 +104,25 @@ public sealed class StratumDbTests
     }
 
     [Fact]
+    public async Task Pooled_write_requests_report_failures_and_are_reused_afterwards()
+    {
+        await using StratumDb db = await OpenAsync(new InMemoryFileSystem(), NewPath());
+        for (int round = 0; round < 50; round++)
+        {
+            CancellationToken token = TestContext.Current.CancellationToken;
+            await db.PutAsync(Bytes("k"), Bytes("v" + round.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                ct: token);
+            await Assert.ThrowsAsync<ArgumentException>(
+                async () => await db.PutAsync(ReadOnlyMemory<byte>.Empty, Bytes("v"), ct: token));
+            await db.DeleteAsync(Bytes("gone"), ct: token);
+        }
+
+        var destination = new ArrayBufferWriter<byte>();
+        Assert.True(db.TryGet("k"u8, destination));
+        Assert.Equal("v49", Encoding.UTF8.GetString(destination.WrittenSpan));
+    }
+
+    [Fact]
     public async Task Arguments_are_validated_before_anything_else()
     {
         await using StratumDb db = await OpenAsync(new InMemoryFileSystem(), NewPath(),

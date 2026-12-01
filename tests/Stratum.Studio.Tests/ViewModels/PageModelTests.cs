@@ -21,6 +21,59 @@ namespace Stratum.Studio.Tests.ViewModels;
 public sealed class PageModelTests
 {
     [Fact]
+    public Task Connection_reopening_reports_disk_size_and_loads_effective_options() => Headless.RunAsync(async () =>
+    {
+        await using ServiceDatabase fixture = new();
+        Assert.True((await fixture.OpenAsync()).Succeeded);
+        await fixture.Writer.PutAsync("key"u8.ToArray(), new byte[8192]);
+        await fixture.Session.CloseAsync();
+        DatabaseOptionsModel effective = DatabaseOptionsModel.Default with
+        {
+            MemTableBytes = 32 * 1024 * 1024 + 1,
+            SyncInterval = TimeSpan.FromMilliseconds(1750),
+            ParanoidChecks = true,
+            Compression = BlockCompression.None,
+            MetricsLabel = "reopened",
+        };
+        using ConnectionViewModel model = new(fixture.Session, fixture.Recent, new FolderPicker(fixture.DatabasePath), new FakeTimeProvider());
+        Assert.True((await fixture.OpenAsync(OpenMode.OpenExisting, effective)).Succeeded);
+        long size = new DirectoryInfo(fixture.DatabasePath).EnumerateFiles().Sum(file => file.Length);
+        Assert.True(size > 8192);
+        Assert.Equal(size, Assert.Single(fixture.Recent.Items).SizeBytes);
+        Assert.Equal(Stratum.Studio.Services.Formatting.DisplayFormat.Bytes(size), Assert.Single(model.RecentDatabases).SizeText);
+        Assert.Equal(effective, model.Options.TryBuild());
+        using ConnectionViewModel recreated = new(fixture.Session, fixture.Recent, new FolderPicker(fixture.DatabasePath), new FakeTimeProvider());
+        Assert.Equal(effective, recreated.Options.TryBuild());
+        OptionFieldViewModel label = recreated.Options.Groups.SelectMany(group => group.Fields).Single(field => field.Name == "MetricsLabel");
+        label.Text = "next-session";
+        fixture.Session.DismissNotice();
+        Assert.Equal("next-session", recreated.Options.TryBuild()?.MetricsLabel);
+        recreated.Options.ResetCommand.Execute(null);
+        Assert.Equal(DatabaseOptionsModel.Default, recreated.Options.TryBuild());
+        await fixture.Session.CloseAsync();
+        Assert.Equal(new DirectoryInfo(fixture.DatabasePath).EnumerateFiles().Sum(file => file.Length), Assert.Single(fixture.Recent.Items).SizeBytes);
+        effective = effective with { ReadOnly = true, MetricsLabel = "read-only" };
+        Assert.True((await fixture.OpenAsync(OpenMode.OpenExisting, effective)).Succeeded);
+        Assert.Equal(effective, recreated.Options.TryBuild());
+        Assert.NotNull(Assert.Single(fixture.Recent.Items).SizeBytes);
+    });
+
+    [Theory]
+    [InlineData(0, "0 pinned versions")]
+    [InlineData(1, "1 pinned version")]
+    [InlineData(2, "2 pinned versions")]
+    public Task Snapshots_summary_uses_the_pinned_version_count(int count, string expected) => Headless.RunAsync(async () =>
+    {
+        await using ServiceDatabase fixture = new();
+        FakeEngineMonitor monitor = new();
+        monitor.Publish(ShellHarness.SampleStatus(new FakeDatabaseSession().OpenSession("database", "database")) with { PinnedVersionCount = count });
+        using SnapshotsViewModel model = new(fixture.Snapshots, monitor, new Navigation(), new FakeTimeProvider(), fixture.Dispatcher);
+        Assert.EndsWith(expected, model.Summary, StringComparison.Ordinal);
+        monitor.Publish(monitor.Current! with { PinnedVersionCount = 1 });
+        Assert.EndsWith("1 pinned version", model.Summary, StringComparison.Ordinal);
+    });
+
+    [Fact]
     public Task Options_parse_units_validate_reset_and_follow_open_mode() => Headless.RunAsync(async () =>
     {
         await using ServiceDatabase fixture = new();
