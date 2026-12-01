@@ -62,7 +62,7 @@ internal static class Program
     {
         if (afl)
         {
-            Fuzzer.OutOfProcess.Run(stream =>
+            Fuzzer.Run(stream =>
             {
                 using var buffer = new MemoryStream();
                 stream.CopyTo(buffer);
