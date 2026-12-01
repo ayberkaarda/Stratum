@@ -625,7 +625,7 @@ Exactly the payload appropriate to the event kind is non-null. An unsynced WAL s
 
 ## 15. Studio architecture
 
-Studio uses Avalonia 12, Fluent light/dark themes, compiled bindings, CommunityToolkit.Mvvm and dependency injection. ADR 0011 records Avalonia over WPF. ScottPlot.Avalonia supplies time-series charts only after foundation work verifies compatibility with Avalonia 12; the custom LSM control does not depend on a chart package. A compatibility failure is a release gate with alternatives recorded, not a silent package substitution.
+Studio uses Avalonia 12, Fluent light/dark themes, compiled bindings, CommunityToolkit.Mvvm and dependency injection. ADR 0011 records Avalonia over WPF. Time-series charts and the LSM visualizer are custom-drawn Avalonia controls without a chart package (ADR 0013): charts read the metrics ring buffers directly, decimate per pixel column, take colours and fonts from the theme tokens and draw latency on a logarithmic axis.
 
 Views bind properties and commands and contain no application logic. View models contain validation, selection and presentation state. Facades own `StratumDb`, snapshots, iterators, inspectors and `MeterListener`. They convert engine records into immutable Studio models on background tasks, then marshal small updates through the Avalonia dispatcher. A service operation returns a task; the UI never waits synchronously on engine reads, disposal or maintenance. Commands carry cancellation and progress; stale results include session/request IDs and are discarded after navigation or reconnect.
 
@@ -700,7 +700,7 @@ ADR responsibilities are fixed: 0001 runtime; 0002 skip-list concurrency; 0003 q
 - Block cache uses 16 shards, transient oversized blocks and pin-aware overage; table cache is LRU with deferred closure.
 - Verification captures a synchronized live boundary; offline repair returns a report outside the flat database directory, merges salvaged checked units and explicitly limits its prefix guarantee.
 - Event capacity is 1,024 with a five-second shutdown drain; metric names, formulas, labels, inspection models, API signatures and CLI exit/JSON conventions are finalized here.
-- Runtime codec signatures, the .NET 11 SDK and ScottPlot/Avalonia compatibility remain foundation validation gates; no additional product decision is needed before documentation acceptance.
+- Runtime codec signatures and the .NET 11 SDK remain foundation validation gates; Studio charts are custom-drawn (ADR 0013), so no chart package compatibility gate remains. No additional product decision is needed before documentation acceptance.
 
 ## Appendix A. Interim behavior by delivery phase
 

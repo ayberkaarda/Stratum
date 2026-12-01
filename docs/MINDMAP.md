@@ -129,24 +129,24 @@ Attribution notes:
 | API-INS | 3, 5 | core | verified | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/Inspection/`, `src/Stratum.Engine/StratumDb.Inspection.cs` | `tests/Stratum.Engine.Tests/Diagnostics/Inspection/`, `tests/Stratum.Engine.IntegrationTests/` | — |
 | API-EVT | 4 | core | verified | `src/Stratum.Abstractions/`, `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
 | API-MET | 4 | core | verified | `src/Stratum.Engine/Diagnostics/` | `tests/Stratum.Engine.Tests/Diagnostics/` | — |
-| UI-CON | 6A | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | 0011 |
-| UI-KEY | 6A | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-EDT | 6A | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-LSM | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-MET | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-SST | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-WAL | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-LAB | 6B | studio | planned | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
-| UI-SNP | 6A | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-CON | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | 0011 |
+| UI-KEY | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-EDT | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-LSM | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-MET | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-SST | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-WAL | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-LAB | 6B | studio | done | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
+| UI-SNP | 6A | studio | verified | `src/Stratum.Studio/` | `tests/Stratum.Studio.Tests/` | — |
 | TL-CLI | 5 | qa-tooling | verified | `src/Stratum.Cli/` | `tests/Stratum.Cli.Tests/` | — |
 | TL-BEN | 5 | qa-tooling | verified | `bench/Stratum.Benchmarks/` | `bench/Stratum.Benchmarks/` | — |
 | TL-CI | 1 | core | verified | `.github/workflows/ci.yml` | `.github/workflows/ci.yml` | — |
-| QA-UNI | 1–6 | all | in-progress | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
+| QA-UNI | 1–6 | all | done | — | `tests/Stratum.Engine.Tests/`, `tests/Stratum.Studio.Tests/` | — |
 | QA-MOD | 2, 4, 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-CRS | 2, 4, 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-STR | 5 | qa-tooling | verified | `tests/Stratum.Engine.IntegrationTests/` | `tests/Stratum.Engine.IntegrationTests/` | — |
 | QA-FUZ | 5 | qa-tooling | verified | `fuzz/Stratum.Fuzz/` | `fuzz/Stratum.Fuzz.Tests/`, `tests/Stratum.Engine.Tests/SSTable/` | — |
-| QA-HDL | 6B | studio | planned | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
+| QA-HDL | 6B | studio | done | `tests/Stratum.Studio.Tests/` | `tests/Stratum.Studio.Tests/` | — |
 
 Notes on the table:
 
@@ -177,3 +177,4 @@ The following are binding. They are not implemented, no extension points or hook
 | 4 | Phase 3 nodes set to `verified`. VS-MAN, VS-VER, VS-FLS, VS-LCP, VS-GC, RD-GET, RD-ITR, RD-SNP, SE-BP, API-EVT, API-MET and DU-REC set to `done`. API-DB stays `in-progress` until verify and repair land in Phase 5. VS-GC code moved to `Version/` (obsolete file collection needs live-version tracking private to the version set). Attribution: shared read types to RD-GET/RD-ITR, shared version types to VS-MAN/VS-VER, metrics types and `DatabaseMetricsSource` to API-MET, event sink to API-EVT, table lookup tracing to ST-BLM, write stall controller to SE-BP. |
 | 5 | Phase 4 nodes set to `verified`. QA-MOD, QA-CRS, QA-STR, QA-FUZ, DU-VFY, API-INS, API-DB, TL-CLI and TL-BEN set to `done`. Paths updated: verification and inspection partials of `StratumDb`, the WAL boundary, the CLI test project and the fuzz test project. File pins in the version set serve DU-VFY and API-INS jointly and are honored by VS-GC. |
 | 6A | Phase 5 nodes set to `verified`. UI-CON, UI-KEY, UI-EDT and UI-SNP set to `done`: Studio shell, theme from the design tokens (light and dark), connection, key explorer with value editor and pending batch, snapshot manager; verified headless only. The snapshot manager shows a pinned-version count instead of a per-version table because the public API exposes only the count. |
+| 6B | 6A nodes set to `verified`. UI-LSM, UI-MET, UI-SST, UI-WAL, UI-LAB, QA-HDL and QA-UNI set to `done`: LSM tree visualizer, metrics dashboard with custom-drawn charts (ADR 0013), SSTable and WAL inspectors, workload lab; headless view, control and view-model tests in both themes and under non-English cultures. |
