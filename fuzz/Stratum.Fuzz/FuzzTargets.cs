@@ -13,7 +13,7 @@ namespace Stratum.Fuzz;
 internal static class FuzzTargets
 {
     private const string ManifestFileName = "MANIFEST-000001";
-    private static readonly InternalKeyComparer Comparer = new(BytewiseKeyComparer.Instance);
+    // Metadata lookup must not initialize engine objects before the fuzzer callback runs.
     public static IReadOnlyList<FuzzTarget> All { get; } =
     [
         new("data-block", "Data block decoder and iterator traversal.", DecodeBlock, CreateBlockSeeds),
@@ -29,7 +29,7 @@ internal static class FuzzTargets
     private static void DecodeVersionEdit(ReadOnlySpan<byte> input)
     {
         var edit = VersionEdit.Decode(input, ManifestFileName, 0);
-        edit.ValidateKeyOrder(Comparer, ManifestFileName, 0);
+        edit.ValidateKeyOrder(new InternalKeyComparer(BytewiseKeyComparer.Instance), ManifestFileName, 0);
         _ = edit.Encode();
     }
 
@@ -42,7 +42,7 @@ internal static class FuzzTargets
 
         var block = BlockReader.Open(input.ToArray(), "fuzz", 0);
         Traverse(block, null);
-        Traverse(block, Comparer);
+        Traverse(block, new InternalKeyComparer(BytewiseKeyComparer.Instance));
     }
 
     private static void Traverse(BlockReader block, InternalKeyComparer? comparer)

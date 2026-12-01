@@ -1,5 +1,7 @@
 # Fuzzing persisted formats
 
+Use an uninstrumented build for replay; after instrumentation, rebuild the harness with
+`dotnet build fuzz/Stratum.Fuzz -c Release --no-restore --no-incremental` before replaying.
 The checked-in corpus is replayed by `dotnet test --project fuzz/Stratum.Fuzz.Tests --no-restore` and by the harness:
 
 ```powershell
@@ -12,11 +14,14 @@ last target accepts raw WriteBatch payloads without WAL framing). To refresh can
 encoder seeds, run `dotnet run --project fuzz/Stratum.Fuzz --no-restore -- seed fuzz/Stratum.Fuzz/Corpus`.
 
 Only deterministic corpus replay and a fixed-seed in-process mutation loop have run. No coverage-guided campaign has
-been run yet. Run each target for at least ten minutes on Linux with the commands below, retaining the output and any
-crash corpus as the campaign log.
+been recorded locally yet. The coverage-guided CI workflow described below schedules future campaigns. For a longer
+local campaign, run each target for at least ten minutes on Linux with the commands below, retaining the output and
+any crash corpus as the campaign log.
 
-Install the command line instrumenter with `dotnet tool install SharpFuzz.CommandLine`. Build the harness in Release,
-then instrument the engine assembly. This writes the instrumented assembly alongside the original:
+Install the command line instrumenter with `dotnet tool install SharpFuzz.CommandLine --version 2.3.0`.
+This version matches the SharpFuzz library version in `Directory.Packages.props`; the command line tool requires
+the .NET 10 runtime in addition to the SDK required by the repository. Build the harness in Release,
+then instrument the engine assembly. This rewrites the assembly in place:
 
 ```powershell
 dotnet build fuzz/Stratum.Fuzz -c Release --no-restore
@@ -37,5 +42,28 @@ AFL_SKIP_BIN_CHECK=1 afl-fuzz -t 10000 -i fuzz/Stratum.Fuzz/Corpus/data-block -o
 ```
 
 Keep minimized crashing inputs in `fuzz/Stratum.Fuzz/Regressions/<target>/` and add a focused engine regression test.
+Before running replay after a campaign, rebuild the harness WITHOUT instrumentation using
+`dotnet build fuzz/Stratum.Fuzz -c Release --no-restore --no-incremental`. Instrumented builds crash replay by design.
 Run the replay command above before submitting. AFL++ can minimize a reproducer with `afl-tmin -i crash -o minimized
 -- dotnet fuzz/Stratum.Fuzz/bin/Release/net11.0/Stratum.Fuzz.dll run data-block --afl`.
+
+## Weekly and manual CI campaigns
+
+The [coverage-guided fuzzing workflow](../.github/workflows/fuzz.yml) runs on Ubuntu every Monday at 03:23 UTC.
+It can also be started from the Actions page with `workflow_dispatch`. The `duration_minutes` input defaults to
+`5` and accepts whole minutes from `1` through `30` per target. All six targets run in separate matrix jobs,
+so a crash in one target does not cancel the other campaigns.
+
+Each job installs AFL++ through apt, pins SharpFuzz.CommandLine to the SharpFuzz library version from
+`Directory.Packages.props`, and records that version in the job summary. It installs the .NET 10 runtime required
+by the tool, builds the harness in Release and instruments `Stratum.Engine.dll`, where the persisted-format parsers
+reside, using the same command shown above. Before the campaign, an `afl-showmap` smoke step runs the target
+with a corpus seed and checks that the coverage map is nonempty. AFL++ runs
+the harness with `--afl`, reads the checked-in corpus for that target and stops after the selected duration.
+The workflow checks that AFL++ wrote campaign statistics so a startup failure cannot pass as a completed campaign.
+
+Campaign artifacts named `fuzz-<target>-<attempt>` retain AFL++ findings and console logs for 14 days, including
+crashing inputs under `crashes/` and timeouts under `hangs/`. Artifacts are uploaded even when the campaign fails.
+A saved crash or hang fails the job. Download the artifact, reproduce and minimize the input, then retain it in
+the regression directory and add a focused test as described above. A short campaign is a recurring check rather
+than exhaustive parser validation.
