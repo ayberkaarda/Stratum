@@ -15,6 +15,12 @@ public sealed partial class StratumDb
     /// may continue. A writable session syncs the active segment once to establish the boundary it verifies (the only
     /// durability operation); a read-only session performs no write or sync and checks the current file lengths.
     /// Validation never changes a file.
+    /// <example>
+    /// <code>
+    /// VerifyReport report = await db.VerifyAsync();
+    /// if (!report.Complete) { /* canceled before every file was checked */ }
+    /// </code>
+    /// </example>
     /// </remarks>
     /// <param name="ct">Cancellation returns a report with <see cref="VerifyReport.Complete"/> false.</param>
     /// <returns>The report; <see cref="VerifyReport.DiscardedWalBytes"/> is what the open of this session
@@ -63,6 +69,16 @@ public sealed partial class StratumDb
     /// Rebuilds the database in <paramref name="path"/> from its surviving tables and write-ahead log segments and
     /// installs a fresh manifest; no file is deleted (ARCHITECTURE 10).
     /// </summary>
+    /// <remarks>
+    /// Run it only on a closed database, typically after <see cref="VerifyAsync(string, StratumOptions, CancellationToken)"/>
+    /// reported damage. Data in a damaged range cannot be recovered; the report lists every lost range.
+    /// Once the installation of the new manifest has started, cancellation is no longer honored.
+    /// <example>
+    /// <code>
+    /// RepairReport report = await StratumDb.RepairAsync("data/mydb", new StratumOptions(), "repair-report.json");
+    /// </code>
+    /// </example>
+    /// </remarks>
     /// <param name="path">The database directory.</param>
     /// <param name="options">The options; the identities must match the stored ones.</param>
     /// <param name="reportPath">An optional path outside the database directory that receives the report as JSON.</param>
