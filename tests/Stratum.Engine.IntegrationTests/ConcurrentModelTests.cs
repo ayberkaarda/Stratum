@@ -10,7 +10,7 @@ public sealed class ConcurrentModelTests(ITestOutputHelper output)
         && count is > 0 and <= 60 ? count : 24;
     private const int Entries = 16;
 
-    [Theory(Timeout = 45000)]
+    [Theory(Timeout = 180000)]
     [InlineData(17)]
     [InlineData(104729)]
     [InlineData(8675309)]
@@ -103,7 +103,11 @@ public sealed class ConcurrentModelTests(ITestOutputHelper output)
         }
 
         start.Set();
-        await Task.WhenAll(tasks).WaitAsync(TimeSpan.FromSeconds(15), TestContext.Current.CancellationToken);
+        // Progress is write progress only: readers keep looping while writers run, so their count proves nothing.
+        await WaitWhileProgressingAsync(Task.WhenAll(tasks), () => (database.VisibleSequence, Volatile.Read(ref finished)),
+            () => $"visible {database.VisibleSequence}, finished writers " +
+            $"{Volatile.Read(ref finished)}, reads {Volatile.Read(ref reads)}, pending write requests " +
+            $"{database.Writer!.PendingRequests}, pending bytes {database.Writer.PendingBytes}");
         Assert.True(reads > 0);
         Assert.Equal((ulong)(Writers * Batches * Entries * 3), database.VisibleSequence);
         await database.CompactRangeAsync(null, null, ct: TestContext.Current.CancellationToken);
@@ -192,6 +196,38 @@ public sealed class ConcurrentModelTests(ITestOutputHelper output)
         }
         Assert.Equal(total, reverse);
     }
+
+    /// <summary>
+    /// Waits for <paramref name="work"/> while it makes progress. Snapshot checks at every apply boundary make the
+    /// run CPU-bound, and an instrumented build on a small, shared runner can be several times slower than a
+    /// developer machine, so a fixed deadline on the whole run would fail slow but healthy runs. A hang, in
+    /// contrast, stops the progress signal: the run fails once it has not changed for <see cref="StallLimit"/>,
+    /// with the state of the write path in the message. The test timeout still bounds the whole run.
+    /// </summary>
+    private static async Task WaitWhileProgressingAsync<TProgress>(Task work, Func<TProgress> progress,
+        Func<string> describe)
+    {
+        TProgress last = progress();
+        var unchanged = System.Diagnostics.Stopwatch.StartNew();
+        while (!work.IsCompleted)
+        {
+            await Task.WhenAny(work, Task.Delay(TimeSpan.FromMilliseconds(250), TestContext.Current.CancellationToken));
+            TProgress current = progress();
+            if (!EqualityComparer<TProgress>.Default.Equals(current, last))
+            {
+                last = current;
+                unchanged.Restart();
+            }
+            else if (unchanged.Elapsed > StallLimit && !work.IsCompleted)
+            {
+                throw new TimeoutException($"No progress for {StallLimit.TotalSeconds:F0} s: {describe()}.");
+            }
+        }
+
+        await work;
+    }
+
+    private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(15);
 
     private static byte[] Key(int batch, int entry) => [(byte)batch, (byte)entry];
 
