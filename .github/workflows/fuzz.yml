@@ -84,12 +84,20 @@ jobs:
           test -n "$stats"
           grep -E '^(execs_done|execs_per_sec|corpus_count|edges_found|saved_crashes|saved_hangs) ' "$stats"
           awk '$1 == "execs_done" && $3 > 0 { found = 1 } END { exit !found }' "$stats"
+      # AFL++ names queue and crash files with colons, which artifact uploads reject.
+      - name: Archive findings and campaign log
+        if: always()
+        shell: bash
+        run: |
+          if [[ -d artifacts/fuzz ]]; then
+            tar -czf "artifacts/fuzz-$FUZZ_TARGET.tar.gz" -C artifacts fuzz
+          fi
       - name: Upload findings and campaign log
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: fuzz-${{ matrix.target }}-${{ github.run_attempt }}
-          path: artifacts/fuzz/
+          path: artifacts/fuzz-${{ matrix.target }}.tar.gz
           if-no-files-found: ignore
           retention-days: 14
       - name: Fail on crashes or hangs

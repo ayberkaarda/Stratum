@@ -68,7 +68,7 @@ the harness with `--afl`, reads the checked-in corpus for that target and stops 
 The workflow checks that AFL++ wrote campaign statistics with a nonzero `execs_done`, so a startup failure
 cannot pass as a completed campaign.
 
-Campaign artifacts named `fuzz-<target>-<attempt>` retain AFL++ findings and console logs for 14 days, including
+Campaign artifacts named `fuzz-<target>-<attempt>` hold a `fuzz-<target>.tar.gz` archive of the AFL++ findings and console logs for 14 days (AFL++ file names contain colons, which artifact uploads reject), including
 crashing inputs under `crashes/` and timeouts under `hangs/`. Artifacts are uploaded even when the campaign fails.
 A saved crash or hang fails the job. Download the artifact, reproduce and minimize the input, then retain it in
 the regression directory and add a focused test as described above. A short campaign is a recurring check rather
