@@ -25,6 +25,8 @@ internal sealed class FakeDatabaseSession : IDatabaseSession
 
     public SessionStatus Status { get; private set; } = SessionStatus.Initial;
 
+    public DatabaseOptionsModel Options { get; private set; } = DatabaseOptionsModel.Default;
+
     public event EventHandler? StatusChanged;
 
     public int CloseCalls { get; private set; }
@@ -49,6 +51,7 @@ internal sealed class FakeDatabaseSession : IDatabaseSession
 
     public Task<OpenOutcome> OpenAsync(OpenRequest request, CancellationToken cancellationToken = default)
     {
+        Options = request.Options;
         SessionInfo info = OpenSession(Path.GetFileName(request.DirectoryPath), request.DirectoryPath, request.Options.ReadOnly, request.Options.MetricsLabel);
         return Task.FromResult(new OpenOutcome(info, null));
     }

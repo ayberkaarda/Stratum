@@ -14,9 +14,10 @@ internal sealed class FakeTimeProvider : TimeProvider
         ManualTimer timer = new(this, callback, state);
         _timers.Add(timer); timer.Change(dueTime, period); TimerCreated.TrySetResult(); return timer;
     }
-    public void Advance(TimeSpan by)
+    public void Advance(TimeSpan by, bool fireTimers = true)
     {
         _now += by;
+        if (!fireTimers) { return; }
         foreach (ManualTimer timer in _timers.ToArray()) { timer.Tick(); }
     }
     private sealed class ManualTimer(FakeTimeProvider clock, TimerCallback callback, object? state) : ITimer

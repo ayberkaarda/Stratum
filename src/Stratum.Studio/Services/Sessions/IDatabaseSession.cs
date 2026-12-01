@@ -10,6 +10,9 @@ internal interface IDatabaseSession
     /// <summary>Gets the current status.</summary>
     SessionStatus Status { get; }
 
+    /// <summary>Gets the options used to open the current session; read only while open.</summary>
+    DatabaseOptionsModel Options { get; }
+
     /// <summary>Raised on the UI thread after <see cref="Status"/> changed.</summary>
     event EventHandler? StatusChanged;
 
